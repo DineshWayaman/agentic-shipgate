@@ -94,11 +94,17 @@ Claude forgets everything when a session ends. The core plugin keeps a memory fi
 
 Turn it off with `/core:gate context-off`, or set `CONTEXT_LOG=0` in `.claude/gates.conf`.
 
-Tested in live headless sessions on the backend sample:
-- session 1 created the file and recorded a "404, never 403" product decision;
-- a fresh session 2 explained the past work and that rule from memory alone;
-- a fresh session 3 built a DELETE endpoint following the rule and logged it at the top;
-- on a tiny task where Claude skipped logging, the hook asked once and then stepped aside.
+Tested in live headless Claude Code sessions on all four project types:
+
+| Project | Session 1: task with a product decision | Session 2: fresh chat asks "what was done, any decisions?" |
+|---|---|---|
+| Android (Kotlin/Gradle) | File created and "invalid index = no-op, never throw" recorded. Claude forgot to log; the hook reminded it once | Answered from memory, with the decision |
+| Flutter | File created and "money is int cents, never double" recorded | Answered from memory, and flagged code that breaks the rule |
+| Next.js | File created and "unknown coupon returns the total unchanged" recorded | Answered from memory, with the decision |
+| Backend (FastAPI) | File created and "another user's order: 404, never 403" recorded | Answered from memory. A third session built DELETE following the rule and logged it |
+
+In every run the memory was loaded at session start, the file used the defined format, and the stack's
+quality gates passed. On a tiny task where Claude declined to log, the hook asked once and then stepped aside.
 
 ### Switches (per project)
 
