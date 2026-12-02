@@ -1,5 +1,7 @@
 # agentic-shipgate
 
+[![CI](https://github.com/DineshWayaman/agentic-shipgate/actions/workflows/ci.yml/badge.svg)](https://github.com/DineshWayaman/agentic-shipgate/actions/workflows/ci.yml)
+
 A plugin marketplace for [Claude Code](https://claude.com/claude-code).
 
 Reusable agentic-coding setups for **Android, Flutter, Next.js and backend** projects:
@@ -90,7 +92,12 @@ Claude forgets everything when a session ends. The core plugin keeps a memory fi
   and to answer "what did we do / why" questions from the file.
 - **After work:** if project files changed and the file wasn't updated, the Stop hook asks Claude **once**
   to add a short entry (what · why · files · decisions · next) and refresh `Current state`.
-- The file is meant to be committed, so teammates and future sessions share the same memory. It never holds secrets.
+- The file is meant to be committed, so teammates and future sessions share the same memory.
+- **No secrets:** if the file looks like it contains a key, token, password or connection string, the Stop
+  hook blocks and asks Claude to replace it with a placeholder (the hook names the line, never the value).
+- **Stays small:** only `Current state` (cut at 1500 characters) and the 3 newest log titles are loaded into a
+  session. When the log passes 30 entries, Claude is asked once to move old entries to
+  `docs/context-archive.md`, which is never loaded, and keep a short summary of the decisions that still matter.
 
 Turn it off with `/core:gate context-off`, or set `CONTEXT_LOG=0` in `.claude/gates.conf`.
 
@@ -121,6 +128,22 @@ quality gates passed. On a tiny task where Claude declined to log, the hook aske
 Copy [`shared/gates.conf.example`](shared/gates.conf.example) to `<project>/.claude/gates.conf` and uncomment
 what you need: build variants/flavors, custom commands, monorepo app dir, notifications.
 
+`gates.conf` is plain `KEY="value"` lines and is **read as data, never executed**: only keys starting with
+`GATE_ ANDROID_ FLUTTER_ DART_ NEXT_ BACKEND_ CONTEXT_` are used, and anything else (`$(...)`, functions,
+other commands) is ignored. So opening a cloned repo can't run code through its `gates.conf`.
+Values that *are* commands (like `BACKEND_UNIT_CMD`) run only at the test step, which runs the
+project's own test code anyway: review a stranger's repo before letting Claude work in it.
+
+### Context cost
+
+The plugins are designed to use little of Claude's context:
+- Always loaded: core ~460 tokens, one stack plugin ~235–290 tokens (skill and agent descriptions).
+  Install stack plugins with `--scope project` so each project loads only its own stack.
+- Project memory: `Current state` capped at 1500 characters, plus 3 log titles.
+- Gate failures: at most 40 lines (`GATE_MAX_LINES`), duplicate lines removed. Passing gates add one short line.
+- Device, browser and integration test runs go to subagents, so their logs stay out of the main conversation.
+- Check what a plugin costs with `claude plugin details <name>`.
+
 ## Daily workflow
 
 | You type | What happens |
@@ -149,7 +172,8 @@ tests, the retry cap released Claude after 3 rounds with a warning.
 shared/gate-lib.sh          helpers for every gate (single source of truth)
 shared/gates.conf.example   per-project config template
 scripts/sync-lib.sh         copies gate-lib.sh into each plugin (plugins can't share files)
-tests/run-tests.sh          58 hook tests against fake projects with stubbed tools (no SDKs needed)
+tests/run-tests.sh          69 hook tests against fake projects with stubbed tools (no SDKs needed)
+.github/workflows/ci.yml    runs the hook tests + plugin validation on every PR and push
 scripts/make-icons.py       regenerates plugins/*/.claude-plugin/icon.png (Pillow)
 plugins/<name>/             .claude-plugin/plugin.json · hooks/ · skills/ · agents/
 ```
@@ -163,3 +187,6 @@ claude plugin marketplace update agentic-shipgate     # pick up changes in insta
 ```
 
 Bump `version` in the plugin's `plugin.json` and in `.claude-plugin/marketplace.json` when you publish changes.
+
+**Contributing:** open a pull request. CI runs the hook tests and plugin validation on it, and
+`main` only accepts changes through a reviewed pull request.

@@ -1,6 +1,6 @@
 ---
 name: phase-complete
-description: End-of-phase / milestone quality gate. Full test suites, coverage, device or e2e or integration tests, production build, security review and audit, code review, and a written phase report. Use when the user says a phase, milestone, sprint or epic is done, or before a release.
+description: End-of-phase gate: full tests, coverage, device/e2e, build, security audit, code review, phase report. Use when a phase, milestone or sprint is done, or before a release.
 argument-hint: "[phase name]"
 ---
 

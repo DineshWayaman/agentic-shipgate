@@ -1,6 +1,6 @@
 ---
 name: device-verify
-description: Run Flutter integration tests and Maestro E2E flows on a real device or emulator, and diagnose failures with logcat. Use after completing any Flutter feature or bug fix, or when asked to test on a device.
+description: Run Flutter integration tests and Maestro flows on a device/emulator, diagnose with logcat. Use after a Flutter feature or bug fix.
 ---
 
 # Flutter device verification

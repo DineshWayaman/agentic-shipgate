@@ -1,6 +1,6 @@
 ---
 name: context
-description: Project memory in project_context.md. Read it BEFORE starting a feature, bug fix or refactor to learn past decisions and why things are the way they are; read it when the user asks what was done before, why something was built a certain way, or what is next. Update it after finishing work (the Stop hook asks for this). Also used for "/core:context" to show or tidy the file.
+description: Project memory (project_context.md). Read before a feature, fix or refactor, and for "what was done / why / what's next" questions. Update after changing files.
 argument-hint: "[show | tidy]"
 ---
 
@@ -51,11 +51,16 @@ Answering questions or reading code without changes does not need an entry.
 - New entries go at the **top** of `## Log`. One entry per task, not per file.
 - Keep entries short (5 bullets, about one line each). Write facts, not marketing.
 - Refresh `## Current state` whenever it is no longer true. It must always describe the project as it is now.
+- Keep `## Current state` **under about 15 lines**. It is loaded into every session (cut at 1500 characters),
+  so put details in log entries, not here.
 - If a later change reverses an earlier decision, say so in the new entry ("replaces the 2026-11-02 decision…").
-- **Tidy** when `## Log` has more than about 30 entries: merge the oldest entries into one
-  `### Earlier history (summary)` entry at the bottom. Keep every decision that still matters.
-- Never include secrets, tokens, passwords, customer data or personal data.
+- **Tidy** when `## Log` has more than 30 entries (the Stop hook asks once): move the oldest entries,
+  unchanged, to the top of `docs/context-archive.md` (create it; it is never loaded into sessions), keep the
+  newest ~15 entries, and add one `### Earlier history (summary)` entry at the bottom of `## Log` listing
+  the decisions that still matter and pointing to the archive.
+- Never include secrets, tokens, passwords, customer data or personal data. Use placeholders like `<API_KEY>`.
+  The Stop hook blocks if the file looks like it contains a key, token, password or connection string.
 
 ## `/core:context` arguments
 - `show` or no argument: summarise the Current state and the last 5 entries for the user.
-- `tidy`: apply the tidy rule now and show what was merged.
+- `tidy`: apply the tidy rule now and show what was moved to the archive.

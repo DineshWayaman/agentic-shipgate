@@ -301,7 +301,7 @@ def scene_book():
     v.box(6.4, -.01, .5, .9, .3, 2.6, COL["warn"], edge=False)    # bookmark
     v.top_text(4.5, 4.4, 2.25, "project_", 22)
     v.top_text(4.5, 6.6, 2.25, "context.md", 22)
-    return v.svg(400, 300)
+    return v.svg(400, 300).replace('<svg ', '<svg style="max-height:230px" ', 1)
 
 
 def scene_loop():
@@ -508,10 +508,9 @@ pages.append(page(f'''
   never 403, so an order's existence is never revealed.
 
 ## Log
-### YYYY-MM-DD: Add DELETE /orders/&#123;order_id&#125;
-- **What:** Owner can delete their order (204) ...
-- **Why:** User request.</pre></div>
-{tip("In our test, a <b>brand-new chat</b> explained the past work and the “404, never 403” rule without being told. Don’t want it? Type " + code("/core:gate context-off") + ". Never put passwords or keys in it.", "ok")}
+### YYYY-MM-DD: Add DELETE /orders/&#123;order_id&#125;</pre></div>
+{tip("In our test, a <b>brand-new chat</b> explained the past work and the “404, never 403” rule without being told. Don’t want it? Type " + code("/core:gate context-off") + ".", "ok")}
+{tip("<b>Safe and small:</b> if a password or key gets into the file, the check stops and asks Claude to remove it. When the file gets long, old entries move to an archive file, so new chats only read a short summary.", "warn")}
 ''', 8))
 
 # 8 ── commands
@@ -566,6 +565,7 @@ GATE_NOTIFY=0</pre></div>
   <div class="card"><h3>Where is the full list?</h3><p>In the project on GitHub: {code("shared/gates.conf.example")}</p></div>
   <div class="card"><h3>Share with your team</h3><p>Commit {code(".claude/gates.conf")} to git. Everyone gets the same checks.</p></div>
 </div>
+{tip("<b>Safe:</b> this file is read as settings only. If someone puts other code in it, that code is ignored.", "ok")}
 ''', 11))
 
 # 11 ── problems

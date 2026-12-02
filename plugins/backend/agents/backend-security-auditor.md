@@ -1,6 +1,6 @@
 ---
 name: backend-security-auditor
-description: Read-only backend/API security audit against OWASP API Security Top 10 (BOLA, auth, data exposure, resource limits, injection, SSRF, secrets, config, containers, dependencies). Use at the end of a phase/milestone or before a release.
+description: Read-only backend/API security audit (OWASP API Top 10: BOLA, auth, injection, SSRF, secrets). Use at phase end or before a release.
 tools: Bash, Read, Grep, Glob
 model: opus
 ---

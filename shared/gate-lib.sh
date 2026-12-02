@@ -12,7 +12,7 @@
 #   exit 2 + stderr      -> block; stderr is fed back to Claude so it keeps working
 #
 # Per-project files (all optional):
-#   .claude/gates.conf     shell vars that override defaults (sourced)
+#   .claude/gates.conf     KEY=value settings (read as data, NEVER executed; see gate_load_conf)
 #   .claude/gates-off      kill switch: all gates skipped
 #   .claude/e2e-gate-on    turn ON the slow device / browser / integration gate
 #   .claude/.gate-state/   hook state (self-gitignored)
@@ -45,11 +45,31 @@ gate_init() {
     printf '*\n' > "$STATE_DIR/.gitignore"
   fi
   GATE_MAX_RETRIES="${GATE_MAX_RETRIES:-3}"
-  GATE_MAX_LINES="${GATE_MAX_LINES:-60}"
+  GATE_MAX_LINES="${GATE_MAX_LINES:-40}"
   GATE_NOTIFY="${GATE_NOTIFY:-1}"
-  # shellcheck disable=SC1091
-  [ -f "$PROJECT/.claude/gates.conf" ] && . "$PROJECT/.claude/gates.conf"
+  gate_load_conf "$PROJECT/.claude/gates.conf"
   return 0
+}
+
+# Read .claude/gates.conf as DATA. The file is never sourced or executed, so a cloned repo's
+# config cannot run code when a session starts, a file is edited or a notification fires.
+# Accepted lines: KEY=value, KEY="value", KEY='value', optional "export ", "# comments".
+# Only these prefixes are accepted: GATE_ ANDROID_ FLUTTER_ DART_ NEXT_ BACKEND_ CONTEXT_
+# (Some values ARE commands, e.g. BACKEND_UNIT_CMD: those run only at the test step, which
+#  runs the project's own test code anyway.)
+gate_load_conf() {
+  local f="$1" line key val
+  [ -f "$f" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?((GATE|ANDROID|FLUTTER|DART|NEXT|BACKEND|CONTEXT)_[A-Z0-9_]*)=(.*)$ ]] || continue
+    key="${BASH_REMATCH[2]}"; val="${BASH_REMATCH[4]}"
+    if [[ "$val" =~ ^\"(.*)\"[[:space:]]*(#.*)?$ ]]; then val="${BASH_REMATCH[1]}"
+    elif [[ "$val" =~ ^\'(.*)\'[[:space:]]*(#.*)?$ ]]; then val="${BASH_REMATCH[1]}"
+    else val="${val%%#*}"; val="${val%"${val##*[![:space:]]}"}"
+    fi
+    printf -v "$key" '%s' "$val"
+  done < "$f"
 }
 
 # Read a field from the hook input JSON, e.g. gate_json .tool_input.file_path
@@ -108,7 +128,7 @@ gate_run() {
   local rc
   GATE_OUT="$(bash -c "$1" 2>&1)"; rc=$?
   # progress reporters redraw lines with \r and colour codes: normalise to plain lines
-  GATE_OUT="$(printf '%s\n' "$GATE_OUT" | tr '\r' '\n' | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' | grep -v '^[[:space:]]*$')"
+  GATE_OUT="$(printf '%s\n' "$GATE_OUT" | tr '\r' '\n' | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' | grep -v '^[[:space:]]*$' | uniq)"
   return $rc
 }
 

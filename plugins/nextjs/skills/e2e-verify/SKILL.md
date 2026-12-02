@@ -1,6 +1,6 @@
 ---
 name: e2e-verify
-description: Run and write Playwright end-to-end tests (desktop + mobile viewports + accessibility) for a Next.js app, and diagnose failures from traces. Use after completing any Next.js feature or bug fix, or when asked to test in a browser.
+description: Run/write Playwright e2e tests (desktop, mobile, a11y) and diagnose from traces. Use after a Next.js feature or bug fix.
 ---
 
 # Next.js browser verification

@@ -1,6 +1,6 @@
 ---
 name: nextjs-security-auditor
-description: Read-only Next.js security audit (Server Actions/route handler authz, secret exposure, data leaks to client, middleware bypass, XSS, SSRF, headers, auth cookies, dependencies). Use at the end of a phase/milestone or before a release.
+description: Read-only Next.js security audit (server action/route authz, secret exposure, XSS, SSRF, headers). Use at phase end or before a release.
 tools: Bash, Read, Grep, Glob
 model: opus
 ---

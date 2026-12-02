@@ -1,6 +1,6 @@
 ---
 name: backend-test-runner
-description: Runs backend integration and contract tests against real dependencies (Docker/Testcontainers), smoke-tests endpoints, writes missing endpoint/authorization tests, and fixes failures. Use proactively after any backend feature or bug fix, and for full suites at phase end.
+description: Runs backend integration/contract tests on real dependencies, adds missing endpoint/authz tests, fixes failures. Use after backend features/fixes.
 tools: Bash, Read, Grep, Glob, Edit, Write
 model: sonnet
 ---

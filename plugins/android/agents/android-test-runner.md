@@ -1,6 +1,6 @@
 ---
 name: android-test-runner
-description: Runs Android instrumented tests and Maestro E2E flows on a device/emulator, diagnoses failures from reports and logcat, and fixes test or product bugs. Use proactively after any Android feature or bug fix, and for full device suites at phase end.
+description: Runs Android device tests (instrumented + Maestro), diagnoses with logcat, fixes failures. Use after Android features/fixes.
 tools: Bash, Read, Grep, Glob, Edit, Write
 model: sonnet
 ---

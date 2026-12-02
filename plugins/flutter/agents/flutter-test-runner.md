@@ -1,6 +1,6 @@
 ---
 name: flutter-test-runner
-description: Runs Flutter integration tests and Maestro flows on a device/emulator, diagnoses failures and fixes test or product bugs. Use proactively after any Flutter feature or bug fix, and for full device suites at phase end.
+description: Runs Flutter integration tests and Maestro flows on a device/emulator, fixes failures. Use after Flutter features/fixes.
 tools: Bash, Read, Grep, Glob, Edit, Write
 model: sonnet
 ---

@@ -12,7 +12,23 @@ context_enabled || exit 0
 
 [ "$(context_fingerprint)" = "$(cat "$STATE_DIR/context.fp")" ] && exit 0      # nothing new
 if [ -f "$CONTEXT_FILE" ] && [ "$(context_file_hash)" != "$(cat "$STATE_DIR/context.file" 2>/dev/null)" ]; then
-  context_mark_logged                                                           # Claude logged it
+  # Claude logged it. The file is meant to be committed, so it must never hold secrets.
+  if found="$(context_secret_lines)" && [ -n "$found" ]; then
+    gate_retry_guard context-secrets
+    { echo "🔒 $CONTEXT_FILE looks like it contains a secret (key, token, password or connection string)."
+      echo "This file is shared and committed. Remove the value or replace it with a placeholder like <API_KEY>, then finish again:"
+      printf '%s\n' "$found"; } >&2
+    exit 2
+  fi
+  # Keep the memory small: ask (once per file version) to tidy when the log gets long.
+  if [ "$(context_entries)" -gt "$CONTEXT_MAX_ENTRIES" ] && [ "$(cat "$STATE_DIR/context.tidy" 2>/dev/null)" != "$(context_file_hash)" ]; then
+    context_file_hash > "$STATE_DIR/context.tidy"
+    { echo "🧹 $CONTEXT_FILE has $(context_entries) log entries (limit $CONTEXT_MAX_ENTRIES). Tidy it now with the core:context skill:"
+      echo "move the oldest entries into docs/context-archive.md (not loaded into sessions) and keep one"
+      echo "'### Earlier history (summary)' entry with the decisions that still matter."; } >&2
+    exit 2
+  fi
+  context_mark_logged
   exit 0
 fi
 

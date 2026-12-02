@@ -1,6 +1,6 @@
 ---
 name: web-test-runner
-description: Runs and writes Playwright e2e tests (desktop + mobile + axe) for Next.js apps, diagnoses failures from traces and server logs, fixes test or product bugs. Use proactively after any web feature or bug fix, and for the full browser matrix at phase end.
+description: Runs/writes Playwright e2e tests (desktop, mobile, axe), diagnoses from traces, fixes failures. Use after web features/fixes.
 tools: Bash, Read, Grep, Glob, Edit, Write
 model: sonnet
 ---

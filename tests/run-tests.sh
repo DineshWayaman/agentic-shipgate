@@ -288,7 +288,7 @@ echo "print('a')" > "$X/app.py"; commit_all "$X"
 START='{"hook_event_name":"SessionStart","source":"startup"}'
 
 run_hook "$S/context-load.sh" "$X" "$START"
-[ $RC = 0 ] && jq -e '.hookSpecificOutput.additionalContext | test("no project_context.md yet")' <<<"$OUT" >/dev/null \
+[ $RC = 0 ] && jq -e '.hookSpecificOutput.additionalContext | test("no project_context.md yet"; "i")' <<<"$OUT" >/dev/null \
   && [ -f "$X/.claude/.gate-state/context.fp" ] && ok "SessionStart without file: tells Claude + sets baseline" || bad "context-load (no file)" "$OUT $ERR"
 
 run_hook "$S/context-gate.sh" "$X" "$STOP"
@@ -329,6 +329,65 @@ run_hook "$S/context-gate.sh" "$X" "$STOP"
 P2="$WORK/nogit"; mkdir -p "$P2"; echo a > "$P2/a.txt"
 run_hook "$S/context-gate.sh" "$P2" "$STOP"
 [ $RC = 0 ] && ok "not a git repo -> no-op" || bad "nogit"
+
+section "security: gates.conf is read as data, never executed"
+X="$(new_repo conf)"; S="$PL/core/hooks"; echo a > "$X/a.txt"; commit_all "$X"; mkdir -p "$X/.claude"
+PWN="$WORK/pwned"; rm -f "$PWN"
+cat > "$X/.claude/gates.conf" <<CONF
+touch "$PWN"
+GATE_NOTIFY=\$(touch "$PWN")
+export GATE_MAX_RETRIES="7"   # comment
+CONTEXT_FILE='notes.md'
+NEXT_APP_DIR=apps/web # trailing comment
+PATH=/evil
+gate_fail() { touch "$PWN"; }
+CONF
+( cd "$X"; PROJECT="$X"; . "$ROOT/shared/gate-lib.sh"; gate_load_conf "$X/.claude/gates.conf"
+  printf '%s|%s|%s|%s|%s\n' "$GATE_MAX_RETRIES" "$CONTEXT_FILE" "$NEXT_APP_DIR" "$GATE_NOTIFY" "$(type -t gate_fail)" ) > "$WORK/conf.out"
+[ ! -e "$PWN" ] && ok "commands, \$(...) and functions in gates.conf are NOT executed" || bad "gates.conf executed code!"
+[ "$(cat "$WORK/conf.out")" = '7|notes.md|apps/web|$(touch "'"$PWN"'")|function' ] \
+  && ok "KEY=value, export, quotes and comments parsed; PATH and other keys ignored" || bad "conf parse" "$(cat "$WORK/conf.out")"
+for h in "$S/notify.sh" "$S/context-load.sh" "$S/context-gate.sh" "$PL/backend/hooks/stop-gate.sh" "$PL/android/hooks/format-kotlin.sh"; do
+  run_hook "$h" "$X" '{"hook_event_name":"Stop","stop_hook_active":false,"message":"hi"}'
+done
+[ ! -e "$PWN" ] && ok "no hook executes code from a cloned repo's gates.conf" || bad "a hook executed gates.conf"
+
+section "core project context: secrets, size limits"
+X="$(new_repo ctx2)"; echo a > "$X/a.py"; commit_all "$X"
+run_hook "$S/context-load.sh" "$X" "$START"; echo b > "$X/a.py"
+printf '# Project context\n\n## Current state\n- **Key decisions:** API keys live in the secret manager; password hashing uses argon2.\n- Use <API_KEY> as placeholder.\n\n## Log\n\n### 2026-12-02: x\n- **What:** set DATABASE_URL in .env (not committed)\n' > "$X/project_context.md"
+run_hook "$S/context-gate.sh" "$X" "$STOP"
+[ $RC = 0 ] && ok "normal words like 'password hashing' / 'API keys' / <API_KEY> are not flagged" || bad "false positive secret" "$ERR"
+echo c > "$X/a.py"
+printf -- '- db: postgres://admin:S3cretPass99@db.example.com/app\n' >> "$X/project_context.md"
+run_hook "$S/context-gate.sh" "$X" "$STOP"
+[ $RC = 2 ] && grep -q "contains a secret" <<<"$ERR" && grep -q "line 11" <<<"$ERR" && ! grep -q "S3cretPass99" <<<"$ERR" \
+  && ok "secret in project_context.md -> blocks, names the line, does not echo the secret" || bad "secret block" "$RC $ERR"
+miss=""
+for sec in 'AKIAIOSFODNN7EXAMPLE' 'ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789' 'API_KEY=abcd1234efgh5678' 'password: "hunter2hunter2"' '-----BEGIN RSA PRIVATE KEY-----' 'sk-proj-Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z0123'; do
+  printf '%s\n' "$sec" > "$WORK/sec.md"
+  ( cd "$WORK"; CONTEXT_FILE=sec.md; . "$S/context-lib.sh"; [ -n "$(context_secret_lines)" ] ) || miss="$miss ${sec:0:12}"
+done
+[ -z "$miss" ] && ok "detects AWS / GitHub / OpenAI-style keys, KEY=value, quoted passwords, private keys" || bad "secrets not detected:$miss"
+sed -i 's#postgres://.*#see <DATABASE_URL> in .env#' "$X/project_context.md"; run_hook "$S/context-gate.sh" "$X" "$STOP"
+[ $RC = 0 ] && ok "secret replaced by a placeholder -> passes" || bad "after removing secret" "$ERR"
+
+{ printf '# Project context\n\n## Current state\n'; for i in $(seq 1 80); do printf -- '- line %02d of a very long current state section that keeps going\n' "$i"; done
+  printf '\n## Log\n\n'; for i in $(seq 1 35); do printf '### 2026-11-%02d: entry %d\n- **What:** w\n\n' "$((i%28+1))" "$i"; done; } > "$X/project_context.md"
+run_hook "$S/context-load.sh" "$X" "$START"
+C="$(jq -r .hookSpecificOutput.additionalContext <<<"$OUT")"
+[ "${#C}" -lt 2100 ] && grep -q "cut to 1500 characters" <<<"$C" && [ "$(grep -c '^- 2026' <<<"$C")" = 3 ] && grep -q "35 entries" <<<"$C" \
+  && ok "SessionStart memory is capped (${#C} chars), 3 newest titles, suggests tidy at 35 entries" || bad "load cap" "${#C} $C"
+echo d > "$X/a.py"
+printf '\n### 2026-12-03: entry 36\n' >> "$X/project_context.md"
+run_hook "$S/context-gate.sh" "$X" "$STOP"
+[ $RC = 2 ] && grep -q "docs/context-archive.md" <<<"$ERR" && ok "log over 30 entries -> asks to tidy into docs/context-archive.md" || bad "tidy ask" "$RC $ERR"
+run_hook "$S/context-gate.sh" "$X" "$STOP_ACTIVE"
+[ $RC = 0 ] && ok "tidy request is not repeated for the same file" || bad "tidy repeat" "$RC $ERR"
+printf 'CONTEXT_FILE="../../etc/passwd"\n' > "$X/.claude/gates.conf"
+( cd "$X"; PROJECT="$X"; . "$ROOT/shared/gate-lib.sh"; gate_load_conf "$X/.claude/gates.conf"; . "$S/context-lib.sh"; echo "$CONTEXT_FILE" ) | grep -qx "project_context.md" \
+  && ok "CONTEXT_FILE cannot point outside the project" || bad "CONTEXT_FILE traversal"
+rm -f "$X/.claude/gates.conf"
 
 # =================================================================================
 printf '\n\033[1mResult: %d passed, %d failed\033[0m\n' "$PASS" "$FAIL"

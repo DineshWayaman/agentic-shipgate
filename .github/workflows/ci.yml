@@ -1,0 +1,63 @@
+name: CI
+
+# Runs on every pull request and every push to main.
+# Checks: hook test suite (stubbed tools, no SDKs needed) + Claude Code plugin validation.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hooks:
+    name: Hook tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          jq --version
+          bash --version | head -1
+      - name: Shell syntax
+        run: |
+          for f in shared/*.sh scripts/*.sh tests/*.sh plugins/*/hooks/*.sh plugins/*/hooks/lib/*.sh; do
+            bash -n "$f" || { echo "::error file=$f::syntax error"; exit 1; }
+          done
+      - name: Hook test suite
+        run: bash tests/run-tests.sh
+
+  validate:
+    name: Plugin validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Validate marketplace
+        run: claude plugin validate .
+      - name: Validate each plugin
+        run: |
+          for p in plugins/*/; do
+            echo "== $p"
+            claude plugin validate "$p" --profile directory
+          done
+      - name: Versions match marketplace
+        run: |
+          for p in plugins/*/; do
+            n=$(jq -r .name "$p/.claude-plugin/plugin.json")
+            v=$(jq -r .version "$p/.claude-plugin/plugin.json")
+            m=$(jq -r --arg n "$n" '.plugins[] | select(.name==$n) | .version' .claude-plugin/marketplace.json)
+            [ "$v" = "$m" ] || { echo "::error::$n: plugin.json $v != marketplace.json $m"; exit 1; }
+            echo "$n $v"
+          done

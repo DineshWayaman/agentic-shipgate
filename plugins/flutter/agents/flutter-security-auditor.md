@@ -1,6 +1,6 @@
 ---
 name: flutter-security-auditor
-description: Read-only Flutter app security audit against OWASP MASVS (secrets, storage, network, platform configs, WebView, deep links, release hardening, dependencies). Use at the end of a phase/milestone or before a release.
+description: Read-only Flutter security audit (OWASP MASVS). Use at phase end or before a release.
 tools: Bash, Read, Grep, Glob
 model: opus
 ---

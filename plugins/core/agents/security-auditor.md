@@ -1,6 +1,6 @@
 ---
 name: security-auditor
-description: Generic, stack-agnostic security auditor (OWASP Top 10, secrets, dependencies). Use at the end of a phase when no stack-specific auditor applies, or for scripts/tooling/infra code. Read-only. Never edits files.
+description: Read-only generic security audit (OWASP Top 10, secrets, dependencies) when no stack auditor fits, or for scripts/infra.
 tools: Bash, Read, Grep, Glob
 model: opus
 ---

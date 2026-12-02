@@ -14,7 +14,7 @@ The stack plugins (android, flutter, nextjs, backend) run quality gates as hooks
 | `.claude/e2e-gate-on` | Turns ON the slow gate (device tests, Playwright, Docker integration tests) on every stop |
 | `.claude/context-off` | Stops asking Claude to log work in `project_context.md` (the file is still loaded at session start) |
 | `.claude/gates-off` | Kill switch: skips ALL gates (formatting, unit, e2e, context log) |
-| `.claude/gates.conf` | Per-project overrides (commands, retries, notifications) |
+| `.claude/gates.conf` | Per-project overrides as plain `KEY="value"` lines (read as data, never executed) |
 | `.claude/.gate-state/` | Hook state: pass hashes, retry counters (self-gitignored) |
 
 Do what the argument `$ARGUMENTS` asks:

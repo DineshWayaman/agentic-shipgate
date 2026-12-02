@@ -1,15 +1,20 @@
 # .claude/gates.conf: per-project overrides for the agentic-shipgate quality gates.
-# This file is sourced by bash; only set what differs from the defaults.
+# Plain KEY=value settings. The file is READ AS DATA, never executed: only lines
+# like  NAME=value / NAME="value"  with the prefixes GATE_ ANDROID_ FLUTTER_ DART_
+# NEXT_ BACKEND_ CONTEXT_ are used; anything else ($(...), functions, other code) is ignored.
+# Only set what differs from the defaults.
 # Commit it so the whole team gets the same gates.
 
 # ---- all stacks -----------------------------------------------------------
 # GATE_MAX_RETRIES=3          # forced "keep fixing" rounds before Claude may stop
-# GATE_MAX_LINES=60           # failure lines fed back to Claude
+# GATE_MAX_LINES=40           # failure lines fed back to Claude
 # GATE_NOTIFY=1               # desktop notifications (0 = off)
 
 # ---- core: project memory ---------------------------------------------------
 # CONTEXT_LOG=1               # ask Claude to log each piece of work (0 = off)
 # CONTEXT_FILE="project_context.md"
+# CONTEXT_MAX_CHARS=1500      # max characters of "Current state" loaded into each session
+# CONTEXT_MAX_ENTRIES=30      # log entries before Claude is asked to tidy into docs/context-archive.md
 
 # ---- android ---------------------------------------------------------------
 # ANDROID_FORMAT_ON_EDIT=1

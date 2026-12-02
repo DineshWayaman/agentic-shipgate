@@ -1,6 +1,6 @@
 ---
 name: integration-verify
-description: Verify backend changes against real dependencies. Runs integration + contract tests, smoke-tests the running service, checks migrations, and writes missing endpoint tests (incl. authorization cases). Use after completing any backend feature or bug fix.
+description: Verify backend changes against real dependencies: integration/contract tests, smoke test, migrations, missing endpoint + authz tests. Use after a backend feature or fix.
 ---
 
 # Backend integration verification

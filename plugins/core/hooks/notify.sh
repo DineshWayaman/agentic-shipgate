@@ -7,8 +7,8 @@
 HOOK_INPUT="$(cat)"
 PROJECT="${CLAUDE_PROJECT_DIR:-$PWD}"
 GATE_NOTIFY="${GATE_NOTIFY:-1}"
-# shellcheck disable=SC1091
-[ -f "$PROJECT/.claude/gates.conf" ] && . "$PROJECT/.claude/gates.conf" >/dev/null 2>&1
+. "$(dirname "$0")/lib/gate-lib.sh"
+gate_load_conf "$PROJECT/.claude/gates.conf"     # read as data, never executed
 [ "$GATE_NOTIFY" = "1" ] || exit 0
 
 send() {

@@ -1,6 +1,6 @@
 ---
 name: device-verify
-description: Build, install and test an Android app on a device or emulator. Runs instrumented tests and Maestro E2E flows, and diagnoses failures with logcat. Use after completing any Android feature or bug fix, or when asked to test on a device.
+description: Build, install and test the Android app on a device/emulator (instrumented + Maestro, logcat diagnosis). Use after an Android feature or bug fix.
 ---
 
 # Android device verification

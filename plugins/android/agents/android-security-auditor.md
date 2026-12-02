@@ -1,6 +1,6 @@
 ---
 name: android-security-auditor
-description: Read-only Android security audit against OWASP MASVS (manifest, storage, network, crypto, WebView, intents, secrets, dependencies, release hardening). Use at the end of a phase/milestone or before a release.
+description: Read-only Android security audit (OWASP MASVS). Use at phase end or before a release.
 tools: Bash, Read, Grep, Glob
 model: opus
 ---
