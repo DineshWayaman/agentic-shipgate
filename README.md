@@ -9,6 +9,8 @@ Reusable agentic-coding setups for **Android, Flutter, Next.js and backend** pro
 
 Install it once. Then each new project needs only `/<stack>:setup`.
 
+📘 **New here? Read the [simple illustrated guide (PDF)](docs/agentic-shipgate-guide.pdf).**
+
 ## Plugins
 
 | Plugin | Hooks (run automatically) | Skills (you or Claude invoke) | Agents |
