@@ -389,6 +389,117 @@ printf 'CONTEXT_FILE="../../etc/passwd"\n' > "$X/.claude/gates.conf"
   && ok "CONTEXT_FILE cannot point outside the project" || bad "CONTEXT_FILE traversal"
 rm -f "$X/.claude/gates.conf"
 
+section "diff coverage (diff-coverage.py)"
+DC="$ROOT/shared/diff-coverage.py"
+for p in core android flutter nextjs backend; do
+  cmp -s "$DC" "$PL/$p/hooks/lib/diff-coverage.py" || bad "$p diff-coverage.py out of sync (run scripts/sync-lib.sh)"
+done; ok "diff-coverage.py in sync in all plugins"
+C="$(new_repo cov)"
+mkdir -p "$C/lib" "$C/test"
+printf 'a\nb\nc\n' > "$C/lib/cart.dart"; printf 't\n' > "$C/test/cart_test.dart"; commit_all "$C"
+printf 'a\nb\nc\nd\ne\nf\ng\n' > "$C/lib/cart.dart"            # lines 4-7 new
+printf 't\nt2\n' > "$C/test/cart_test.dart"                       # test file: ignored
+printf 'x\ny\n' > "$C/lib/new.dart"                               # untracked: all new
+covrun() { (cd "$C" && python3 "$DC" "$@" 2>&1); }
+# lcov: lines 4,5 covered; 6 not; 7 not executable; new.dart lines 1-2 covered
+printf 'SF:%s/lib/cart.dart\nDA:1,1\nDA:4,3\nDA:5,1\nDA:6,0\nend_of_record\nSF:lib/new.dart\nDA:1,1\nDA:2,2\nend_of_record\n' "$C" > "$C/lcov.info"
+OUTC="$(covrun --report lcov.info --min 70)"; rc=$?
+[ $rc = 0 ] && grep -q "80% of changed lines run by tests (4/5)" <<<"$OUTC" && grep -q "lib/cart.dart: lines 6" <<<"$OUTC" && ! grep -q cart_test <<<"$OUTC" \
+  && ok "lcov: 4/5 changed coverable lines -> 80%, names uncovered line, ignores test files" || bad "lcov" "$rc $OUTC"
+OUTC="$(covrun --report lcov.info --min 90)"; rc=$?
+[ $rc = 1 ] && grep -q "minimum 90%" <<<"$OUTC" && ok "below --min -> exit 1" || bad "min fail" "$rc $OUTC"
+# cobertura (coverage.py style, absolute <source>)
+cat > "$C/coverage.xml" <<XML
+<?xml version="1.0" ?><coverage><sources><source>$C</source></sources><packages><package><classes>
+<class filename="lib/cart.dart"><lines><line number="4" hits="0"/><line number="5" hits="0"/><line number="6" hits="1"/></lines></class>
+</classes></package></packages></coverage>
+XML
+OUTC="$(covrun --report coverage.xml --min 50)"; rc=$?
+[ $rc = 1 ] && grep -q "33% .* (1/3)" <<<"$OUTC" && grep -q "lines 4-5" <<<"$OUTC" && grep -q "no coverage data.*lib/new.dart" <<<"$OUTC" \
+  && ok "Cobertura XML: 1/3 -> 33% fails min 50, groups ranges, lists files without data" || bad "cobertura" "$rc $OUTC"
+# JaCoCo / Kover (package path + file name, matched by suffix)
+D="$(new_repo jac)"; mkdir -p "$D/app/src/main/java/com/x"; printf 'a\n' > "$D/app/src/main/java/com/x/Cart.kt"; commit_all "$D"
+printf 'a\nb\nc\n' > "$D/app/src/main/java/com/x/Cart.kt"
+printf '<report name="r"><package name="com/x"><sourcefile name="Cart.kt"><line nr="2" mi="0" ci="4"/><line nr="3" mi="2" ci="0"/></sourcefile></package></report>' > "$D/k.xml"
+OUTC="$(cd "$D" && python3 "$DC" --report k.xml --min 50 2>&1)"; rc=$?
+[ $rc = 0 ] && grep -q "50% .* (1/2)" <<<"$OUTC" && ok "JaCoCo/Kover XML matched by package path suffix" || bad "jacoco" "$rc $OUTC"
+# Go cover profile
+G="$(new_repo gocov)"; printf 'package a\n' > "$G/a.go"; commit_all "$G"; printf 'package a\nfunc A() int {\n\treturn 1\n}\n' > "$G/a.go"
+printf 'mode: set\nexample.com/m/a.go:2.14,4.2 1 0\n' > "$G/coverage.out"
+OUTC="$(cd "$G" && python3 "$DC" --report coverage.out --min 1 2>&1)"; rc=$?
+[ $rc = 1 ] && grep -q "0% .* (0/3)" <<<"$OUTC" && ok "Go cover profile parsed (module path suffix)" || bad "go profile" "$rc $OUTC"
+(cd "$G" && git checkout -q -- a.go)
+OUTC="$(cd "$G" && python3 "$DC" --report coverage.out --min 90 2>&1)"; rc=$?
+[ $rc = 0 ] && grep -q "no changed lines" <<<"$OUTC" && ok "no changed coverable lines -> passes" || bad "no lines" "$rc $OUTC"
+
+section "diff coverage in the gates (GATE_DIFF_COVERAGE)"
+K="$(new_repo bcov)"; S="$PL/backend/hooks"
+printf 'module x\n\ngo 1.22\n' > "$K/go.mod"; printf 'test-unit:\n\t@true\n' > "$K/Makefile"
+printf 'package main\n' > "$K/main.go"; commit_all "$K"; mkdir -p "$K/.claude"
+printf 'package main\nfunc A() int {\n\treturn 1\n}\n' > "$K/main.go"
+printf 'mode: set\nx/main.go:2.14,4.2 1 0\n' > "$WORK/cov-bad.out"; printf 'mode: set\nx/main.go:2.14,4.2 1 1\n' > "$WORK/cov-good.out"
+printf 'GATE_DIFF_COVERAGE=70\nBACKEND_COVERAGE_CMD="cp %s coverage.out"\n' "$WORK/cov-bad.out" > "$K/.claude/gates.conf"
+reset_calls; run_hook "$S/stop-gate.sh" "$K" "$STOP"
+[ $RC = 2 ] && grep -q "Diff coverage below 70%" <<<"$ERR" && grep -q "main.go: lines 2-4" <<<"$ERR" \
+  && ok "gate blocks when changed lines are not covered, lists the lines for Claude" || bad "cov gate block" "$RC $ERR"
+printf 'GATE_DIFF_COVERAGE=70\nBACKEND_COVERAGE_CMD="cp %s coverage.out"\n' "$WORK/cov-good.out" > "$K/.claude/gates.conf"
+reset_calls; run_hook "$S/stop-gate.sh" "$K" "$STOP_ACTIVE"
+[ $RC = 0 ] && grep -q "Diff coverage: 100%" <<<"$OUT" && ok "covered -> passes, result shown in the gate message" || bad "cov gate pass" "$RC $OUT $ERR"
+printf 'GATE_DIFF_COVERAGE=70\nBACKEND_COVERAGE_CMD="true"\n' > "$K/.claude/gates.conf"; touch -d '2000-01-01' "$K/coverage.out"
+echo "// z" >> "$K/main.go"; reset_calls; run_hook "$S/stop-gate.sh" "$K" "$STOP"
+[ $RC = 0 ] && grep -q "no fresh coverage report" <<<"$OUT" && ok "stale report from an earlier run is never used" || bad "stale report" "$RC $OUT $ERR"
+rm -f "$K/.claude/gates.conf"; echo "// w" >> "$K/main.go"; reset_calls; run_hook "$S/stop-gate.sh" "$K" "$STOP"
+[ $RC = 0 ] && ! grep -q "Diff coverage" <<<"$OUT" && ok "off by default (no GATE_DIFF_COVERAGE)" || bad "cov default off" "$OUT"
+
+section "pre-commit hook (/core:precommit)"
+H="$(new_repo pc)"; LAUNCH="$PL/core/skills/precommit/pre-commit"
+[ -x "$LAUNCH" ] && [ "$(git -C "$ROOT" ls-files -s plugins/core/skills/precommit/pre-commit 2>/dev/null | cut -c1-6)" != "100644" ] \
+  && ok "launcher file is executable (git ignores non-executable hooks)" || bad "launcher is not executable"
+printf 'module x\n\ngo 1.22\n' > "$H/go.mod"; printf 'test-unit:\n\t@true\ntest-integration:\n\t@true\n' > "$H/Makefile"
+printf 'package main\n' > "$H/main.go"; mkdir -p "$H/.claude" "$H/.githooks"
+printf '{"enabledPlugins":{"core@agentic-shipgate":true,"backend@agentic-shipgate":true,"other@elsewhere":true}}\n' > "$H/.claude/settings.json"
+cp "$LAUNCH" "$H/.githooks/pre-commit"; chmod +x "$H/.githooks/pre-commit"; commit_all "$H"
+(cd "$H" && git config core.hooksPath .githooks)
+pcommit() { (cd "$H" && git add -A && env SHIPGATE_PLUGINS_DIR="$PL" "$@" git commit -qm "c$RANDOM" 2>&1); }
+echo "// 1" >> "$H/main.go"; touch "$WORK/fail-make" "$H/.claude/e2e-gate-on"; reset_calls; touch "$WORK/fail-make"
+before="$(git -C "$H" rev-parse HEAD)"; PCO="$(pcommit)"
+[ "$(git -C "$H" rev-parse HEAD)" = "$before" ] && grep -q "pre-commit check failed: make test-unit" <<<"$PCO" && grep -q "no-verify" <<<"$PCO" \
+  && ok "failing check blocks the commit with a plain message for people" || bad "precommit block" "$PCO"
+! called "make test-integration" && ! called "docker" && ok "device/integration tests never run in pre-commit (even with e2e on)" || bad "e2e ran in precommit" "$(cat "$CALLS")"
+for i in 1 2 3 4 5; do pcommit >/dev/null; done
+[ "$(git -C "$H" rev-parse HEAD)" = "$before" ] && ok "no retry limit for people: still blocked after 6 tries" || bad "retry guard leaked into precommit"
+rm -f "$WORK/fail-make"; reset_calls; PCO="$(pcommit)"
+[ "$(git -C "$H" rev-parse HEAD)" != "$before" ] && grep -q "Backend gates passed" <<<"$PCO" && ! grep -q '"systemMessage"' <<<"$PCO" \
+  && ok "passing checks -> commit goes through, readable summary" || bad "precommit pass" "$PCO"
+echo "// 2" >> "$H/main.go"; touch "$WORK/fail-make"; before="$(git -C "$H" rev-parse HEAD)"
+(cd "$H" && git add -A && SHIPGATE_PLUGINS_DIR="$PL" git commit -q --no-verify -m skip 2>&1) >/dev/null
+[ "$(git -C "$H" rev-parse HEAD)" != "$before" ] && ok "git commit --no-verify skips it" || bad "no-verify"
+echo "// 3" >> "$H/main.go"; before="$(git -C "$H" rev-parse HEAD)"; pcommit SHIPGATE_PRECOMMIT=0 >/dev/null
+[ "$(git -C "$H" rev-parse HEAD)" != "$before" ] && ok "SHIPGATE_PRECOMMIT=0 turns it off" || bad "SHIPGATE_PRECOMMIT=0"
+# real plugin lookup through Claude's registry (no SHIPGATE_PLUGINS_DIR)
+FAKECFG="$WORK/claudecfg"; mkdir -p "$FAKECFG/plugins"
+jq -n --arg p "$H" --arg d "$PL/backend" '{version:2,plugins:{"backend@agentic-shipgate":[{scope:"project",projectPath:$p,installPath:$d}]}}' > "$FAKECFG/plugins/installed_plugins.json"
+echo "// 4" >> "$H/main.go"; touch "$WORK/fail-make"; before="$(git -C "$H" rev-parse HEAD)"
+PCO="$(cd "$H" && git add -A && CLAUDE_CONFIG_DIR="$FAKECFG" git commit -qm reg 2>&1)"
+[ "$(git -C "$H" rev-parse HEAD)" = "$before" ] && grep -q "running backend checks" <<<"$PCO" \
+  && ok "finds the installed plugin through Claude's installed_plugins.json" || bad "registry lookup" "$PCO"
+rm -f "$WORK/fail-make"
+PCO="$(cd "$H" && CLAUDE_CONFIG_DIR="$WORK/empty" bash .githooks/pre-commit 2>&1)"; rc=$?
+[ $rc = 0 ] && grep -q "not installed here" <<<"$PCO" && ok "plugin not installed on this machine -> warns and lets the commit through" || bad "missing plugin" "$rc $PCO"
+printf '{}' > "$H/.claude/settings.json"
+PCO="$(cd "$H" && CLAUDE_CONFIG_DIR="$WORK/empty" bash .githooks/pre-commit 2>&1)"; rc=$?
+[ $rc = 0 ] && grep -q "no agentic-shipgate stack plugin enabled" <<<"$PCO" && ok "no stack plugin enabled -> does nothing" || bad "no stacks" "$rc $PCO"
+rm -f "$H/.claude/e2e-gate-on"
+
+section "new core commands"
+for s in ship onboard precommit; do
+  f="$PL/core/skills/$s/SKILL.md"
+  [ -f "$f" ] && grep -q "^disable-model-invocation: true" "$f" && ok "/core:$s exists and only runs when you type it" || bad "/core:$s skill"
+done
+grep -q "Never merge" "$PL/core/skills/ship/SKILL.md" && grep -q "Never use \`--no-verify\`" "$PL/core/skills/ship/SKILL.md" \
+  && grep -q "never push directly to the default branch\|Never push directly to the default branch" "$PL/core/skills/ship/SKILL.md" \
+  && ok "/core:ship rules: never merge, never --no-verify, never push to the default branch" || bad "ship rules"
+
 # =================================================================================
 printf '\n\033[1mResult: %d passed, %d failed\033[0m\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]

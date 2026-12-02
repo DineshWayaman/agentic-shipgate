@@ -9,6 +9,8 @@
 #   BACKEND_UNIT_CMD=""             BACKEND_CODEGEN_CMD=""
 #   BACKEND_MIGRATION_CHECK_CMD=""  (e.g. "uv run alembic check", "python manage.py makemigrations --check --dry-run")
 #   BACKEND_INTEGRATION_CMD=""      (default: make test-integration [+ make test-contract])
+#   BACKEND_COVERAGE_CMD=""         (diff coverage, when GATE_DIFF_COVERAGE is set; default: make coverage,
+#                                    else pytest-cov / go test -coverprofile / vitest --coverage)
 . "$(dirname "$0")/lib/gate-lib.sh"
 gate_init
 . "$(dirname "$0")/backend-env.sh"
@@ -21,7 +23,7 @@ gate_has_changes "${SPECS[@]}" || exit 0
 need_codegen=0; [ -f "$STATE_DIR/needs-codegen" ] && need_codegen=1
 HASH="$(gate_hash "${SPECS[@]}")"
 need_unit=1;  [ $need_codegen = 0 ] && gate_already_passed unit "$HASH" && need_unit=0
-need_int=0;   [ -f .claude/e2e-gate-on ] && ! gate_already_passed integration "$HASH" && need_int=1
+need_int=0;   gate_e2e_on && ! gate_already_passed integration "$HASH" && need_int=1
 [ $need_unit = 1 ] || [ $need_int = 1 ] || exit 0
 
 gate_retry_guard backend
@@ -90,6 +92,22 @@ if [ $need_unit = 1 ]; then
     fi
   fi
 
+  # diff coverage (opt-in): the command must write coverage.xml, coverage/lcov.info, lcov.info or coverage.out
+  if gate_cov_on; then
+    cmd="${BACKEND_COVERAGE_CMD:-}"
+    if [ -z "$cmd" ]; then
+      if gate_make_has coverage; then cmd="make coverage"
+      elif is_python && $(py_run) python -c "import pytest_cov" >/dev/null 2>&1; then
+        cmd="$(py_run) pytest -q -m 'not integration' -p no:cacheprovider --cov --cov-report=xml:coverage.xml"
+      elif is_go; then cmd="go test -short -coverprofile=coverage.out ./..."
+      elif is_node && [ -x node_modules/.bin/vitest ] && [ -d node_modules/@vitest/coverage-v8 ]; then
+        cmd="node_modules/.bin/vitest run --coverage.enabled --coverage.reporter=lcov --coverage.reportsDirectory=coverage"
+      fi
+    fi
+    if [ -n "$cmd" ]; then gate_diff_coverage "$cmd" coverage.xml coverage/lcov.info lcov.info coverage.out coverage/cobertura-coverage.xml
+    else GATE_COV="⚠ diff coverage skipped: install pytest-cov / @vitest/coverage-v8, or set BACKEND_COVERAGE_CMD"; fi
+  fi
+
   # migration drift: model changed but no migration
   if [ -n "${BACKEND_MIGRATION_CHECK_CMD:-}" ]; then run_step "migration check" "$BACKEND_MIGRATION_CHECK_CMD"
   elif gate_make_has migration-check; then run_step "migration check" "make migration-check"
@@ -118,4 +136,4 @@ $(docker compose logs --no-color --tail 40 2>/dev/null | tail -n 60)"
 fi
 
 gate_notify "Finished - gates passed ($ran)"
-gate_exit_message "✅ Backend gates passed: $ran"
+gate_exit_message "✅ Backend gates passed: $ran${GATE_COV:+ · $GATE_COV}"

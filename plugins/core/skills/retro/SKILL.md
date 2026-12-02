@@ -1,6 +1,6 @@
 ---
 name: retro
-description: Weekly retrospective on how Claude and the agentic setup performed. Proposes edits to CLAUDE.md, gates, permissions and skills.
+description: Weekly retro: propose CLAUDE.md, gate and permission improvements.
 disable-model-invocation: true
 ---
 

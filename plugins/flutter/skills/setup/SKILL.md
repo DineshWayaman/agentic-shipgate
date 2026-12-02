@@ -1,6 +1,6 @@
 ---
 name: setup
-description: One-time agentic setup for a Flutter project (new or existing). Analyze, add lints/test tooling, integration_test, scripts, CLAUDE.md, permissions, gates.conf, and a Maestro smoke flow. Usage /flutter:setup
+description: One-time agentic setup for a Flutter project.
 disable-model-invocation: true
 ---
 
@@ -48,7 +48,7 @@ Ask before running `dart format` on the whole codebase. Run each script once.
    `FLUTTER_TEST_ARGS="--dart-define-from-file=env/test.json"`,
    `FLUTTER_MAESTRO_PREP_CMD="flutter build apk --debug --flavor dev && adb install -r build/app/outputs/flutter-apk/app-dev-debug.apk"`,
    `FLUTTER_AVD="Pixel_7_API_34"`.
-4. **`.gitignore`**: `.claude/settings.local.json`, `.claude/e2e-gate-on`, `.claude/gates-off`.
+4. **`.gitignore`**: `.claude/settings.local.json`, `.claude/e2e-gate-on`, `.claude/gates-off`, `.claude/context-off`, `coverage/`.
 5. **`.maestro/smoke.yaml`**: real `appId` (from `android/app/build.gradle(.kts)`) → `launchApp` → `assertVisible`
    using real text. Prefer `Semantics(identifier: ...)` ids for future flows.
 

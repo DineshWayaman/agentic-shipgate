@@ -7,6 +7,7 @@
 #   NEXT_CODEGEN_CMD="node_modules/.bin/prisma generate"
 #   NEXT_E2E_CMD=""                  (default: playwright test --project=chromium)
 #   NEXT_APP_DIR="."                 (monorepo: path of the Next.js app)
+#   NEXT_COVERAGE_CMD=""             (diff coverage with NEXT_UNIT_CMD; must write coverage/lcov.info)
 . "$(dirname "$0")/lib/gate-lib.sh"
 gate_init
 cd "${NEXT_APP_DIR:-.}" 2>/dev/null || exit 0
@@ -21,7 +22,7 @@ gate_has_changes "${SPECS[@]}" || exit 0
 need_codegen=0; [ -f "$STATE_DIR/needs-codegen" ] && need_codegen=1
 HASH="$(gate_hash "${SPECS[@]}")"
 need_unit=1;   [ $need_codegen = 0 ] && gate_already_passed unit "$HASH" && need_unit=0
-need_e2e=0;    [ -f "$PROJECT/.claude/e2e-gate-on" ] && ! gate_already_passed e2e "$HASH" && need_e2e=1
+need_e2e=0;    gate_e2e_on && ! gate_already_passed e2e "$HASH" && need_e2e=1
 [ $need_unit = 1 ] || [ $need_e2e = 1 ] || exit 0
 
 gate_retry_guard nextjs
@@ -43,6 +44,10 @@ fi
 if [ $need_unit = 1 ]; then
   if [ -n "${NEXT_UNIT_CMD:-}" ]; then
     gate_run "$NEXT_UNIT_CMD" || gate_fail "$NEXT_UNIT_CMD" 'error|Error|FAIL|✗|×'
+    if gate_cov_on; then
+      if [ -n "${NEXT_COVERAGE_CMD:-}" ]; then gate_diff_coverage "$NEXT_COVERAGE_CMD" coverage/lcov.info
+      else GATE_COV="⚠ diff coverage skipped: set NEXT_COVERAGE_CMD (NEXT_UNIT_CMD is custom)"; fi
+    fi
   else
     mapfile -t changed < <(gate_changed_files "${SRC[@]}" | grep -Ev '(^|/)(node_modules|\.next|dist|coverage)/|next-env\.d\.ts$')
     if [ -f tsconfig.json ] && [ -x "$BIN/tsc" ]; then
@@ -51,14 +56,24 @@ if [ $need_unit = 1 ]; then
     if [ ${#changed[@]} -gt 0 ] && [ -x "$BIN/eslint" ] && gate_has_glob "eslint.config.*" ".eslintrc*"; then
       gate_run "$BIN/eslint --no-warn-ignored$(gate_quote "${changed[@]}")" || gate_fail "ESLint (changed files)" 'error'
     fi
+    cov=""
+    if gate_cov_on; then
+      if [ -x "$BIN/vitest" ]; then
+        if [ -d node_modules/@vitest/coverage-v8 ] || [ -d node_modules/@vitest/coverage-istanbul ]; then
+          cov=" --coverage.enabled --coverage.reporter=lcov --coverage.reportsDirectory=coverage"; gate_cov_begin
+        else GATE_COV="⚠ diff coverage skipped: install @vitest/coverage-v8"; fi
+      elif [ -x "$BIN/jest" ]; then cov=" --coverage --coverageReporters=lcov --coverageDirectory=coverage"; gate_cov_begin
+      fi
+    fi
     if [ ${#changed[@]} -gt 0 ]; then
       if [ -x "$BIN/vitest" ]; then
-        gate_run "$BIN/vitest related --run --passWithNoTests$(gate_quote "${changed[@]}")" \
+        gate_run "$BIN/vitest related --run --passWithNoTests$cov$(gate_quote "${changed[@]}")" \
           || gate_fail "Vitest (tests related to changed files)" 'FAIL|AssertionError|Error:|expected|×'
       elif [ -x "$BIN/jest" ]; then
-        gate_run "$BIN/jest --findRelatedTests --passWithNoTests$(gate_quote "${changed[@]}")" \
+        gate_run "$BIN/jest --findRelatedTests --passWithNoTests$cov$(gate_quote "${changed[@]}")" \
           || gate_fail "Jest (tests related to changed files)" '●|FAIL|Expected|Received'
       fi
+      [ -n "$cov" ] && gate_diff_coverage "" coverage/lcov.info
     fi
   fi
   gate_mark_passed unit "$HASH"
@@ -81,4 +96,4 @@ if [ $need_e2e = 1 ]; then
 fi
 
 gate_notify "Finished - gates passed ($ran)"
-gate_exit_message "✅ Next.js gates passed: $ran"
+gate_exit_message "✅ Next.js gates passed: $ran${GATE_COV:+ · $GATE_COV}"

@@ -1,6 +1,6 @@
 ---
 name: setup
-description: One-time agentic setup for a backend service (Python, Go, Node, JVM, Rust). Analyze, add format/lint/test tooling, real-dependency integration tests, a Makefile, CLAUDE.md, permissions, gates.conf. Usage /backend:setup
+description: One-time agentic setup for a backend service (Python, Go, Node, JVM, Rust).
 disable-model-invocation: true
 ---
 
@@ -55,7 +55,7 @@ Ask before formatting the whole codebase. Run every target once.
      (so teammates are prompted to install the same plugins)
 3. **`.claude/gates.conf`**: only the needed overrides (`BACKEND_MIGRATION_CHECK_CMD` if there's no Make target,
    `BACKEND_INTEGRATION_CMD`, `BACKEND_CODEGEN_CMD`).
-4. **`.gitignore`**: `.claude/settings.local.json`, `.claude/e2e-gate-on`, `.claude/gates-off`.
+4. **`.gitignore`**: `.claude/settings.local.json`, `.claude/e2e-gate-on`, `.claude/gates-off`, `.claude/context-off`, coverage output (`coverage.xml`, `.coverage`, `coverage.out`, `coverage/`, `htmlcov/`).
 
 ## Phase 4: Verify
 1. A type error + a failing unit test → confirm the gate blocks → revert → "✅ Backend gates passed".

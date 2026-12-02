@@ -1,6 +1,6 @@
 ---
 name: setup
-description: One-time agentic setup for a native Android project (new or existing). Analyze, add Gradle tooling, write CLAUDE.md, permissions, gates.conf, and a Maestro smoke flow. Usage /android:setup
+description: One-time agentic setup for an Android project.
 disable-model-invocation: true
 ---
 
@@ -44,7 +44,7 @@ Run each new task once and fix failures.
 3. **`.claude/gates.conf`**: only the overrides this project needs, e.g. a flavored project:
    `ANDROID_UNIT_TASKS="testDevDebugUnitTest lintDevDebug"`, `ANDROID_CONNECTED_TASK="connectedDevDebugAndroidTest"`,
    `ANDROID_INSTALL_TASK="installDevDebug"`. Add a comment header explaining the file.
-4. **`.gitignore`**: add `.claude/settings.local.json`, `.claude/e2e-gate-on`, `.claude/gates-off`.
+4. **`.gitignore`**: add `.claude/settings.local.json`, `.claude/e2e-gate-on`, `.claude/gates-off`, `.claude/context-off`.
 5. **`.maestro/smoke.yaml`**: `appId` = the real applicationId → `launchApp` → `assertVisible` with real
    text from the first screen.
 

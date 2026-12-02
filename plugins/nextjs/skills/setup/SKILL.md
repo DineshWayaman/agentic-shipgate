@@ -1,6 +1,6 @@
 ---
 name: setup
-description: One-time agentic setup for a Next.js project (new or existing). Analyze, add Prettier/ESLint/Vitest/Playwright, scripts, CLAUDE.md, permissions, gates.conf, and a smoke e2e spec. Usage /nextjs:setup
+description: One-time agentic setup for a Next.js project.
 disable-model-invocation: true
 ---
 

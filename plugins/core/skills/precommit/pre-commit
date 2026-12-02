@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# agentic-shipgate pre-commit hook: runs the SAME fast checks Claude's quality gates run
+# (tests, lint, typecheck, and diff coverage if enabled) before every commit, for people too.
+#
+# Installed by /core:precommit. Committed at .githooks/pre-commit; each clone enables it once with:
+#   git config core.hooksPath .githooks
+# It finds the checks in the installed agentic-shipgate plugins (Claude Code). Without them it does nothing.
+#
+# Skip once:      git commit --no-verify
+# Turn off:       SHIPGATE_PRECOMMIT=0 git commit ...   (or: git config --unset core.hooksPath)
+# Device/browser/integration tests never run here; they stay in Claude's gate and /core:phase-complete.
+[ "${SHIPGATE_PRECOMMIT:-1}" = "0" ] && exit 0
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+MK=agentic-shipgate
+command -v jq >/dev/null 2>&1 || { echo "shipgate pre-commit: 'jq' not installed, checks skipped." >&2; exit 0; }
+CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+
+# Which stack plugins does this project use? (project settings first, then your user settings)
+stacks="$(for f in "$ROOT/.claude/settings.json" "$ROOT/.claude/settings.local.json" "$CFG/settings.json"; do
+  [ -f "$f" ] && jq -r --arg m "@$MK" '.enabledPlugins // {} | to_entries[] | select(.value == true) | .key | select(endswith($m)) | sub("@.*"; "")' "$f" 2>/dev/null
+done | grep -vx core | awk '!seen[$0]++')"
+if [ -z "$stacks" ]; then
+  echo "shipgate pre-commit: no agentic-shipgate stack plugin enabled for this project, checks skipped." >&2
+  exit 0
+fi
+
+# Where is a plugin installed? SHIPGATE_PLUGINS_DIR (a checkout of the marketplace) wins; else Claude's registry.
+plugin_dir() {
+  if [ -n "${SHIPGATE_PLUGINS_DIR:-}" ]; then echo "$SHIPGATE_PLUGINS_DIR/$1"; return; fi
+  jq -r --arg k "$1@$MK" --arg p "$ROOT" \
+    '(.plugins[$k] // []) | (map(select(.projectPath == $p)) + map(select(.scope == "user")) + .) | .[0].installPath // empty' \
+    "$CFG/plugins/installed_plugins.json" 2>/dev/null
+}
+
+fail=0
+for s in $stacks; do
+  gate="$(plugin_dir "$s")/hooks/stop-gate.sh"
+  if [ ! -f "$gate" ]; then
+    echo "shipgate pre-commit: plugin '$s' is enabled but not installed here (claude plugin install $s@$MK), skipped." >&2
+    continue
+  fi
+  echo "shipgate pre-commit: running $s checks..." >&2
+  out="$(printf '%s' '{"hook_event_name":"Stop","stop_hook_active":false}' \
+        | CLAUDE_PROJECT_DIR="$ROOT" GATE_PRECOMMIT=1 GATE_NOTIFY=0 bash "$gate")"
+  rc=$?
+  if [ $rc -eq 0 ]; then
+    msg="$(printf '%s' "$out" | jq -r '.systemMessage // empty' 2>/dev/null)"
+    echo "shipgate pre-commit: ${msg:-✅ $s: nothing to check (no relevant changes, or already passed)}" >&2
+  else
+    fail=1
+  fi
+done
+exit $fail

@@ -21,7 +21,7 @@ gate_has_changes "${SPECS[@]}" || exit 0
 need_codegen=0; [ -f "$STATE_DIR/needs-codegen" ] && grep -qs build_runner pubspec.yaml && need_codegen=1
 HASH="$(gate_hash "${SPECS[@]}")"
 need_unit=1;   [ $need_codegen = 0 ] && gate_already_passed unit "$HASH" && need_unit=0
-need_device=0; [ -f .claude/e2e-gate-on ] && ! gate_already_passed device "$HASH" && need_device=1
+need_device=0; gate_e2e_on && ! gate_already_passed device "$HASH" && need_device=1
 [ $need_unit = 1 ] || [ $need_device = 1 ] || exit 0
 
 gate_retry_guard flutter
@@ -42,8 +42,10 @@ if [ $need_unit = 1 ]; then
   gate_run "$FL analyze ${FLUTTER_ANALYZE_ARGS:---no-fatal-infos}" \
     || gate_fail "flutter analyze" ' error | warning |error •|warning •'
   if [ -d test ]; then
-    gate_run "$FL test ${FLUTTER_TEST_ARGS:-} --reporter expanded" \
+    cov=""; gate_cov_on && { cov=" --coverage"; gate_cov_begin; }
+    gate_run "$FL test ${FLUTTER_TEST_ARGS:-}$cov --reporter expanded" \
       || gate_fail "flutter test" '\[E\]|Expected|Actual|Exception|Error:|FAILED|Some tests failed'
+    gate_diff_coverage "" coverage/lcov.info
   fi
   gate_mark_passed unit "$HASH"
   ran="$ran${ran:+, }analyze + tests"
@@ -92,4 +94,4 @@ $(adb -s "$dev" logcat -d -t 600 2>/dev/null | grep -E 'flutter|AndroidRuntime|F
 fi
 
 gate_notify "Finished - gates passed ($ran)"
-gate_exit_message "✅ Flutter gates passed: $ran"
+gate_exit_message "✅ Flutter gates passed: $ran${GATE_COV:+ · $GATE_COV}"

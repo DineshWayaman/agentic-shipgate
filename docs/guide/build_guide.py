@@ -304,6 +304,20 @@ def scene_book():
     return v.svg(400, 300).replace('<svg ', '<svg style="max-height:230px" ', 1)
 
 
+def scene_ship():
+    """Three rising platforms: commit -> push -> pull request, with a check on the last one."""
+    v = Iso(40, 40, 17)
+    steps = [("commit", COL["flutter"]), ("push", COL["core"]), ("PR", COL["ok"])]
+    for i, (t, c) in enumerate(steps):
+        h = 1.6 + i * 1.6
+        x = i * 6.2
+        v.shadow(x, -i * 3.1, 3.6, 3.6, .08)
+        v.box(x, -i * 3.1, 0, 3.6, 3.6, h, c)
+        v.top_text(x + 1.8, -i * 3.1 + 1.8, h, t, 13)
+    v.top_check(2 * 6.2 + 1.8, -2 * 3.1 + 2.6, 1.6 + 2 * 1.6, .55, "#fff", 4)
+    return v.svg(420, 240)
+
+
 def scene_loop():
     """Flat flowchart of the daily loop."""
     def card(x, y, w, h, t, sub, c):
@@ -515,21 +529,36 @@ pages.append(page(f'''
 
 # 8 ── commands
 cmds = [
-    ("/core:new-feature login page", "Build a new feature step by step. Claude asks questions, writes a plan, waits for your OK."),
-    ("/core:fix-issue #42", "Fix a bug. Claude first writes a test that shows the bug, then fixes it."),
-    ("/core:phase-complete", "Big check at the end of a milestone: all tests, build, security, code review. Writes a report."),
+    ("/core:new-feature login page", "Build a feature step by step: questions, plan, your OK."),
+    ("/core:fix-issue #42", "Fix a bug: first a test that shows it, then the fix."),
+    ("/core:phase-complete", "Big check at the end of a milestone. Writes a report."),
+    ("/core:ship", "Branch, commit, push and open a pull request."),
     ("/core:gate status", "See which checks are on or off."),
-    ("/core:context", "Show the project memory. Add “tidy” to shorten it when it gets long."),
-    ("/core:retro", "Once a week: Claude suggests how to make the setup better."),
+    ("/core:context", "Show the project memory (“tidy” shortens it)."),
+    ("/core:onboard", "A short project guide for a new team member."),
+    ("/core:retro", "Weekly: ideas to make the setup better."),
 ]
 crow = "".join(f'<tr><td class="cmd">{code(c)}</td><td>{d}</td></tr>' for c, d in cmds)
 pages.append(page(f'''
 {h1("Commands to remember", "Cheat sheet")}
 <p class="big">Type these <b>inside Claude</b>. They start with a slash ( / ).</p>
-<div style="width:72%;margin:-6px auto -10px">{scene_key()}</div>
+<div style="width:56%;margin:-10px auto -14px">{scene_key()}</div>
 <table class="simple cmds">{crow}</table>
 {tip("You don’t <i>need</i> any command. The automatic checks work even if you never type one.")}
 ''', 9))
+
+# 9b ── share your work
+pages.append(page(f'''
+{h1("Share your work safely", "Ship · check · onboard")}
+<div class="two"><p class="big" style="margin:0">When the work is done, Claude can <b>send it for review</b>. And the same checks can protect <b>every commit</b>, even ones people make by hand.</p>{scene_ship()}</div>
+<div class="grid2">
+  <div class="card c-blue"><h3>{code("/core:ship")}</h3><p>Claude makes a <b>branch</b>, commits, pushes and opens a <b>pull request</b> with a clear description. Then it watches the online checks and fixes failures. It <b>never merges</b>: that is your job.</p></div>
+  <div class="card c-green"><h3>{code("/core:precommit install")}</h3><p>The same fast checks run when <b>anyone</b> commits. A commit with a failing test is <b>stopped</b>. Teammates turn it on once: {code("git config core.hooksPath .githooks")}</p></div>
+  <div class="card c-orange"><h3>{code("/core:gate coverage 70")}</h3><p><b>New code must be tested.</b> At least 70% of the changed lines must run in tests. If not, Claude is shown the exact lines and writes the tests.</p></div>
+  <div class="card"><h3>{code("/core:onboard")}</h3><p>New to the project? Claude writes a short guide: how to <b>run</b> and <b>test</b> it, where things are, important decisions, and <b>first tasks</b>.</p></div>
+</div>
+{terminal([("prompt", "git commit -m \"change discount\""), ("dim", "shipgate pre-commit: running backend checks..."), ("bad", "❌ pre-commit check failed: make test-unit"), ("dim", "Fix it and commit again.")], 720, "Terminal")}
+''', 10))
 
 # 9 ── device tests switch
 pages.append(page(f'''
@@ -546,7 +575,7 @@ pages.append(page(f'''
 <tr><td>Backend</td><td>Run your integration tests ({code("make test-integration")}). Docker must be running.</td></tr>
 </table>
 {tip("Need to pause <b>all</b> checks for a moment? Type " + code("/core:gate off") + ". Turn them back with " + code("/core:gate on") + ".", "warn")}
-''', 10))
+''', 11))
 
 # 10 ── settings file
 pages.append(page(f'''
@@ -566,7 +595,7 @@ GATE_NOTIFY=0</pre></div>
   <div class="card"><h3>Share with your team</h3><p>Commit {code(".claude/gates.conf")} to git. Everyone gets the same checks.</p></div>
 </div>
 {tip("<b>Safe:</b> this file is read as settings only. If someone puts other code in it, that code is ignored.", "ok")}
-''', 11))
+''', 12))
 
 # 11 ── problems
 faq = [
@@ -581,7 +610,7 @@ pages.append(page(f'''
 {h1("Problems? Quick fixes", "Help")}
 <div class="two"><p class="big">Something not working? Find your problem below. Most fixes take <b>one minute</b>.</p>{scene_kit()}</div>
 {frows}
-''', 12))
+''', 13))
 
 # 12 ── update + summary
 pages.append(page(f'''
@@ -600,7 +629,7 @@ pages.append(page(f'''
   {plugin_icon("core", "CORE", 60)}
   <div><b>Questions or ideas?</b><br>Open an issue: github.com/{REPO}/issues<br><span class="muted">Shipgate and this guide are made by Dinesh Wayaman.</span></div>
 </div>
-''', 13))
+''', 14))
 
 
 CSS = f'''

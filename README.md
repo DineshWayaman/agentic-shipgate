@@ -17,7 +17,7 @@ Install it once. Then each new project needs only `/<stack>:setup`.
 
 | Plugin | Hooks (run automatically) | Skills (you or Claude invoke) | Agents |
 |---|---|---|---|
-| **core** | **Project memory:** loads `project_context.md` at session start and asks Claude to log every change · desktop notification when Claude needs input or finishes | `/core:context` · `/core:phase-complete` · `/core:new-feature` · `/core:fix-issue` · `/core:gate` · `/core:retro` | `security-auditor` |
+| **core** | **Project memory:** loads `project_context.md` at session start and asks Claude to log every change · desktop notification when Claude needs input or finishes | `/core:context` · `/core:new-feature` · `/core:fix-issue` · `/core:ship` · `/core:phase-complete` · `/core:onboard` · `/core:precommit` · `/core:gate` · `/core:retro` | `security-auditor` |
 | **android** | ktlint on edit · unit tests + lint on stop · device tests + Maestro on stop (opt-in) | `/android:setup` · `android:device-verify` | `android-test-runner`, `android-security-auditor` |
 | **flutter** | dart format on edit · build_runner + analyze + test on stop · integration_test + Maestro (opt-in) | `/flutter:setup` · `flutter:device-verify` | `flutter-test-runner`, `flutter-security-auditor` |
 | **nextjs** | prettier/biome + eslint --fix on edit · tsc + eslint + *related* tests on stop · Playwright (opt-in) | `/nextjs:setup` · `nextjs:e2e-verify` | `web-test-runner`, `nextjs-security-auditor` |
@@ -119,9 +119,41 @@ quality gates passed. On a tiny task where Claude declined to log, the hook aske
 |---|---|
 | `/core:gate e2e-on` / `e2e-off` | Turn the slow device / browser / integration gate on or off (`.claude/e2e-gate-on`) |
 | `/core:gate context-off` / `context-on` | Stop or restart asking Claude to log work in `project_context.md` |
+| `/core:gate coverage 70` / `coverage-off` | Require 70% diff coverage in the gate (team setting in `gates.conf`) |
 | `/core:gate off` / `on` | Kill switch for all gates (`.claude/gates-off`) |
 | `/core:gate reset` | Forget pass hashes, so every gate re-runs |
 | `/core:gate status` | Show the current state |
+
+### Diff coverage: new code must be tested
+
+Total coverage hides untested new code. Diff coverage looks only at the lines you (or Claude) changed:
+how many of them actually run in tests? Turn it on per project with `/core:gate coverage 70`
+(`GATE_DIFF_COVERAGE=70` in `.claude/gates.conf`). Then the gate:
+- runs the tests with coverage, reads the report (lcov, Cobertura XML, JaCoCo/Kover XML or Go cover profile),
+- fails when fewer than 70% of the changed executable lines ran, and lists the exact lines, so Claude
+  writes the missing tests. Test files, generated files, blank lines and comments don't count.
+
+| Stack | Needs |
+|---|---|
+| Flutter, Go | nothing extra |
+| Next.js | `@vitest/coverage-v8` (or Jest) |
+| Python | `pytest-cov` (or a `make coverage` target) |
+| Android | the Kover Gradle plugin (or JaCoCo) |
+
+`/core:phase-complete` always reports diff coverage for the whole phase (against the main branch).
+Known limit: Flutter's report only includes files that some test imports, so a brand-new file that no test
+imports is listed as "no coverage data" rather than counted.
+
+### Pre-commit hook: the same checks for people
+
+The gates only run when Claude works. `/core:precommit install` adds a small git hook (committed at
+`.githooks/pre-commit`) that runs the **same fast checks** when anyone commits: tests, lint, typecheck and
+diff coverage if enabled. It finds them in the installed plugins, so it needs Claude Code with the plugins
+on that machine. Without them it does nothing. Device/browser/integration tests never run in it.
+- Teammates turn it on once after cloning: `git config core.hooksPath .githooks`
+  (with Husky, Lefthook or the pre-commit framework, the skill adds it there instead).
+- Skip once: `git commit --no-verify`. Turn off: `SHIPGATE_PRECOMMIT=0`.
+- When Claude's gate already passed the same changes, the commit check is instant (shared pass cache).
 
 ### Configuration
 
@@ -137,7 +169,8 @@ project's own test code anyway: review a stranger's repo before letting Claude w
 ### Context cost
 
 The plugins are designed to use little of Claude's context:
-- Always loaded: core ~460 tokens, one stack plugin ~235–290 tokens (skill and agent descriptions).
+- Always loaded: core ~400 tokens, one stack plugin ~175–230 tokens (skill and agent descriptions).
+  Commands that only run when you type them (`/core:ship`, `/core:onboard`, …) add only a short description.
   Install stack plugins with `--scope project` so each project loads only its own stack.
 - Project memory: `Current state` capped at 1500 characters, plus 3 log titles.
 - Gate failures: at most 40 lines (`GATE_MAX_LINES`), duplicate lines removed. Passing gates add one short line.
@@ -150,9 +183,12 @@ The plugins are designed to use little of Claude's context:
 |---|---|
 | `/core:new-feature add biometric login` | Interview → spec in `docs/specs/` → plan (you approve) → test-first build → device/e2e verify |
 | `/core:fix-issue #42` or `PROJ-123` | Read the issue → failing test reproduces it → root-cause fix → verify |
+| `/core:ship` | New branch → checks → commit → push → pull request with a written description → watch CI and fix failures (max 3 rounds). Never merges |
 | *(just chat)* | Hooks still format on every edit and run the gates whenever Claude finishes |
 | `/core:phase-complete sprint-3` | Full suites + coverage + device/e2e + prod build + `/security-review` + stack audit + `/code-review` → report in `docs/phase-reports/` |
 | `/core:retro` (weekly) | Proposes CLAUDE.md, gate and permission improvements from the week's work |
+| `/core:onboard` | A 10-minute onboarding guide for a new developer: run, test, project map, key decisions, first tasks. `write` saves `docs/ONBOARDING.md` |
+| `/core:precommit install` | Same fast checks on every `git commit`, for people too |
 
 ## Tested on real projects
 
@@ -162,6 +198,16 @@ and FastAPI + uv + ruff + pytest sample projects:
   actual compiler or test output fed back to Claude;
 - fixes passed, and unchanged code was skipped in under 1s.
 
+v1.3.0 was checked the same way:
+- **Diff coverage** with real Flutter (lcov), Vitest v8, pytest-cov (Cobertura) and Kover (Android): untested new
+  code was blocked with the exact lines listed; adding a test made the gate pass (8/8).
+- **Pre-commit** with real tools: a commit with a type error (tsc) or a failing test (pytest) was refused; the
+  fixed commit went through (4/4).
+- Live Claude Code sessions: `/core:precommit install` set up the hook (and a real buggy commit was then refused);
+  `/core:ship` created a branch, committed, pushed, left `main` alone and explained how to open the PR on a non-GitHub
+  remote; `/core:onboard` wrote a guide with real commands and the project's key decision. With coverage on, Claude
+  wrote the missing tests by itself in both sessions, so the gate didn't need to block.
+
 In a live headless Claude Code session, the backend gate caught a business-rule change that broke an
 existing test. Claude then fixed the test by itself and the gate passed. When the prompt forbade touching
 tests, the retry cap released Claude after 3 rounds with a warning.
@@ -170,9 +216,10 @@ tests, the retry cap released Claude after 3 rounds with a warning.
 
 ```
 shared/gate-lib.sh          helpers for every gate (single source of truth)
+shared/diff-coverage.py     changed-lines coverage checker (lcov, Cobertura, JaCoCo/Kover, Go)
 shared/gates.conf.example   per-project config template
-scripts/sync-lib.sh         copies gate-lib.sh into each plugin (plugins can't share files)
-tests/run-tests.sh          69 hook tests against fake projects with stubbed tools (no SDKs needed)
+scripts/sync-lib.sh         copies both into each plugin (plugins can't share files)
+tests/run-tests.sh          94 hook tests against fake projects with stubbed tools (no SDKs needed)
 .github/workflows/ci.yml    runs the hook tests + plugin validation on every PR and push
 scripts/make-icons.py       regenerates plugins/*/.claude-plugin/icon.png (Pillow)
 plugins/<name>/             .claude-plugin/plugin.json · hooks/ · skills/ · agents/

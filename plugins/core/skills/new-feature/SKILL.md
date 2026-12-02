@@ -1,6 +1,6 @@
 ---
 name: new-feature
-description: Spec-first feature workflow. Interview, written spec, plan, test-first implementation, verification on device/browser. Usage /core:new-feature <short description>
+description: Feature: interview, spec, plan, test-first build, verify.
 argument-hint: "<feature description>"
 disable-model-invocation: true
 ---

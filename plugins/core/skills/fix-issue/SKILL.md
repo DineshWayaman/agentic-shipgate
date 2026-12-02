@@ -1,6 +1,6 @@
 ---
 name: fix-issue
-description: Bug-fix workflow. Read the issue (GitHub number/URL, Jira key, or pasted text), reproduce it with a failing test, fix the root cause, verify, summarize. Usage /core:fix-issue <issue ref or description>
+description: Bug fix: reproduce with a failing test, fix the root cause, verify.
 argument-hint: "<#123 | PROJ-45 | URL | description>"
 disable-model-invocation: true
 ---

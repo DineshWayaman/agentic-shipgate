@@ -16,7 +16,8 @@ context_enabled() {
 
 # Fingerprint of the project's work state, ignoring the context file itself and .claude/.
 context_fingerprint() {
-  local ex=(":(exclude)$CONTEXT_FILE" ":(exclude).claude")
+  local ex=(":(exclude)$CONTEXT_FILE" ":(exclude).claude" ":(exclude)docs/context-archive.md"
+            ":(exclude,glob)**/coverage/**" ":(exclude,glob)**/coverage.xml" ":(exclude,glob)**/coverage.out" ":(exclude,glob)**/lcov.info" ":(exclude,glob)**/.coverage")
   { git rev-parse -q --verify HEAD 2>/dev/null
     git diff "$(gate_base)" -- . "${ex[@]}"
     git ls-files --others --exclude-standard -z -- . "${ex[@]}" | xargs -0 -r sha256sum

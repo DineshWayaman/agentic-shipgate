@@ -31,6 +31,12 @@ Run the complete (not "related") suite with coverage:
 - Backend: `make check` + `make coverage` (or the stack's equivalent)
 Report coverage, and flag changed modules/features below 70% (75% for backend).
 
+**Diff coverage of the whole phase** (are the lines this phase changed actually run by tests?):
+`python3 <this skill's base directory>/../../hooks/lib/diff-coverage.py --report <report> --base $(git merge-base HEAD origin/<default branch>) --min 70`
+Report files: Flutter/Vitest/Jest `coverage/lcov.info`, pytest-cov `coverage.xml`, Kover/JaCoCo XML under
+`build/reports/`, Go `coverage.out` (`go test -coverprofile=coverage.out ./...`). Put the percentage and the
+uncovered lines in the report. Below 70% is a **Blocker** unless the uncovered lines are trivial (say why).
+
 ## 2. Device / browser / integration suite
 Delegate to the test-runner agent: the **full** suite (all instrumented/integration tests, all Maestro
 flows, all Playwright projects including mobile viewports + axe, all integration + contract tests).

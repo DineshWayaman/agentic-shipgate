@@ -19,6 +19,10 @@
 # ---------------------------------------------------------------------------
 
 GATE_EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
+GATE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# GATE_PRECOMMIT=1 is set by the git pre-commit launcher (/core:precommit): same checks, but for a person
+# at a terminal: no retry counting, no device/e2e step, no desktop notification, plain failure text.
+GATE_PRECOMMIT="${GATE_PRECOMMIT:-0}"
 
 # Print a JSON systemMessage (shown to the user) and allow Claude to stop.
 gate_exit_message() {
@@ -104,6 +108,7 @@ gate_mark_passed() { printf '%s\n' "$2" > "$STATE_DIR/$1.pass"; }
 # Caps the number of consecutive forced "keep fixing" rounds.
 gate_retry_guard() {
   local f="$STATE_DIR/$1.retries" n
+  [ "$GATE_PRECOMMIT" = "1" ] && return 0
   if [ "$(gate_json .stop_hook_active)" = "true" ]; then
     n=$(( $(cat "$f" 2>/dev/null || echo 0) + 1 ))
     if [ "$n" -gt "$GATE_MAX_RETRIES" ]; then
@@ -137,8 +142,13 @@ gate_run() {
 #   GATE_EXTRA (optional) is appended (e.g. logcat / container logs)
 gate_fail() {
   {
-    echo "❌ QUALITY GATE FAILED: $1"
-    echo "Fix the root cause, then finish again. Do NOT delete, skip or weaken tests/lint rules to make this pass."
+    if [ "$GATE_PRECOMMIT" = "1" ]; then
+      echo "❌ pre-commit check failed: $1"
+      echo "Fix it and commit again. (Skip once, only if you must: git commit --no-verify)"
+    else
+      echo "❌ QUALITY GATE FAILED: $1"
+      echo "Fix the root cause, then finish again. Do NOT delete, skip or weaken tests/lint rules to make this pass."
+    fi
     echo "----"
     if [ "$(printf '%s\n' "$GATE_OUT" | wc -l)" -le "$GATE_MAX_LINES" ]; then
       printf '%s\n' "$GATE_OUT"                       # short output: show all of it
@@ -157,7 +167,7 @@ gate_fail() {
 
 # Desktop notification (Linux notify-send / macOS osascript). Never fails.
 gate_notify() {
-  [ "${GATE_NOTIFY:-1}" = "1" ] || return 0
+  [ "${GATE_NOTIFY:-1}" = "1" ] && [ "$GATE_PRECOMMIT" != "1" ] || return 0
   local title="Claude Code - $(basename "${PROJECT:-$PWD}")"
   if command -v notify-send >/dev/null 2>&1; then
     notify-send -a "Claude Code" "$title" "$1" >/dev/null 2>&1 || true
@@ -176,3 +186,33 @@ gate_quote() { local out="" a; for a in "$@"; do out+=" $(printf '%q' "$a")"; do
 # True if ANY of the glob patterns matches an existing path (unlike `ls a* b*`,
 # which fails as soon as one pattern has no match).
 gate_has_glob() { local g; for g in "$@"; do compgen -G "$g" >/dev/null && return 0; done; return 1; }
+
+# True when the slow device / browser / integration gate is switched on (never in pre-commit).
+gate_e2e_on() { [ -f "$PROJECT/.claude/e2e-gate-on" ] && [ "$GATE_PRECOMMIT" != "1" ]; }
+
+# ---- diff coverage (opt-in: GATE_DIFF_COVERAGE=<min %> in gates.conf) -------------------------
+# Usage in a gate:  gate_cov_on && <add coverage flags to the test run>
+#                   gate_cov_begin            (before the run that writes the report)
+#                   gate_diff_coverage "<command or empty>" <report path or glob>...
+# Checks that at least GATE_DIFF_COVERAGE % of the changed, coverable lines are run by tests.
+gate_cov_on() { [ "${GATE_DIFF_COVERAGE:-0}" -gt 0 ] 2>/dev/null; }
+gate_cov_begin() { touch "$STATE_DIR/coverage-start"; }
+gate_diff_coverage() {
+  gate_cov_on || return 0
+  local cmd="$1" g f report=""; shift
+  if ! command -v python3 >/dev/null 2>&1; then GATE_COV="⚠ diff coverage skipped: python3 not found"; return 0; fi
+  if [ -n "$cmd" ]; then
+    gate_cov_begin
+    gate_run "$cmd" || gate_fail "Coverage run ($cmd)" 'FAIL|Error|error|failed'
+  fi
+  for g in "$@"; do
+    for f in $g; do   # intentional glob expansion
+      [ -f "$f" ] && [ "$f" -nt "$STATE_DIR/coverage-start" ] && { [ -z "$report" ] || [ "$f" -nt "$report" ]; } && report="$f"
+    done
+  done
+  if [ -z "$report" ]; then GATE_COV="⚠ diff coverage skipped: no fresh coverage report ($*)"; return 0; fi
+  if ! GATE_OUT="$(python3 "$GATE_LIB_DIR/diff-coverage.py" --report "$report" --base "$(gate_base)" --min "$GATE_DIFF_COVERAGE" 2>&1)"; then
+    gate_fail "Diff coverage below ${GATE_DIFF_COVERAGE}%: write tests that run the changed lines listed below" 'Diff coverage|Not covered|lines|no coverage data'
+  fi
+  GATE_COV="$(printf '%s\n' "$GATE_OUT" | head -n 1)"
+}

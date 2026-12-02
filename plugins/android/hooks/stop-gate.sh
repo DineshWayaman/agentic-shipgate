@@ -8,6 +8,7 @@
 #   ANDROID_MANAGED_DEVICE_TASK="pixel6api34DebugAndroidTest"
 #   ANDROID_INSTALL_TASK="installDebug"
 #   ANDROID_MAESTRO=1            (run .maestro/ flows on a connected device)
+#   ANDROID_COVERAGE_TASK=""     (diff coverage, when GATE_DIFF_COVERAGE is set; default: Kover/JaCoCo XML task)
 . "$(dirname "$0")/lib/gate-lib.sh"
 gate_init
 [ -x ./gradlew ] && gate_is_git || exit 0
@@ -17,7 +18,7 @@ gate_has_changes "${SPECS[@]}" || exit 0
 HASH="$(gate_hash "${SPECS[@]}")"
 
 need_unit=1;   gate_already_passed unit "$HASH" && need_unit=0
-need_device=0; [ -f .claude/e2e-gate-on ] && ! gate_already_passed device "$HASH" && need_device=1
+need_device=0; gate_e2e_on && ! gate_already_passed device "$HASH" && need_device=1
 [ $need_unit = 1 ] || [ $need_device = 1 ] || exit 0
 
 gate_retry_guard android
@@ -31,6 +32,18 @@ GRADLE_QUIET="2>&1 | grep -vE '^> Task .*( UP-TO-DATE| SKIPPED| NO-SOURCE| FROM-
 if [ $need_unit = 1 ]; then
   gate_run "./gradlew ${ANDROID_UNIT_TASKS:-testDebugUnitTest lintDebug} --console=plain --continue $GRADLE_QUIET" \
     || gate_fail "Android unit tests / lint" 'FAILED|^e: |error:|Exception|expected|Lint found|What went wrong'
+  if gate_cov_on; then
+    task="${ANDROID_COVERAGE_TASK:-}"
+    if [ -z "$task" ]; then
+      if grep -qs "kover" ./*/build.gradle* build.gradle* gradle/libs.versions.toml; then task="koverXmlReportDebug"
+      elif grep -qs "jacoco" ./*/build.gradle* build.gradle*; then task="jacocoTestReport"; fi
+    fi
+    if [ -n "$task" ]; then
+      gate_diff_coverage "./gradlew $task --console=plain $GRADLE_QUIET" "*/build/reports/kover/*.xml" "build/reports/kover/*.xml" "*/build/reports/jacoco/*/*.xml" "*/build/reports/jacoco/*.xml"
+    else
+      GATE_COV="⚠ diff coverage skipped: add the Kover Gradle plugin (or set ANDROID_COVERAGE_TASK)"
+    fi
+  fi
   gate_mark_passed unit "$HASH"
   ran="unit tests + lint"
 fi
@@ -63,4 +76,4 @@ $(adb -s "$dev" logcat -d -t 400 '*:E' 2>/dev/null | grep -Ev 'chatty|^-----' | 
 fi
 
 gate_notify "Finished - gates passed ($ran)"
-gate_exit_message "✅ Android gates passed: $ran"
+gate_exit_message "✅ Android gates passed: $ran${GATE_COV:+ · $GATE_COV}"

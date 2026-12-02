@@ -9,6 +9,9 @@
 # GATE_MAX_RETRIES=3          # forced "keep fixing" rounds before Claude may stop
 # GATE_MAX_LINES=40           # failure lines fed back to Claude
 # GATE_NOTIFY=1               # desktop notifications (0 = off)
+# GATE_DIFF_COVERAGE=0        # e.g. 70: at least 70% of CHANGED lines must run in tests (0 = off)
+#                             # (Android needs Kover/JaCoCo; Next.js needs @vitest/coverage-v8;
+#                             #  Python needs pytest-cov; Flutter and Go work as they are)
 
 # ---- core: project memory ---------------------------------------------------
 # CONTEXT_LOG=1               # ask Claude to log each piece of work (0 = off)
@@ -23,6 +26,7 @@
 # ANDROID_MANAGED_DEVICE_TASK="pixel6api34DebugAndroidTest"
 # ANDROID_INSTALL_TASK="installDebug"
 # ANDROID_MAESTRO=1
+# ANDROID_COVERAGE_TASK=""    # default: koverXmlReportDebug (Kover) or jacocoTestReport
 
 # ---- flutter ---------------------------------------------------------------
 # FLUTTER_FORMAT_ON_EDIT=1
@@ -41,6 +45,7 @@
 # NEXT_UNIT_CMD=""            # replaces tsc + eslint + related tests, e.g. "pnpm check"
 # NEXT_CODEGEN_CMD=""         # default: prisma generate
 # NEXT_E2E_CMD=""             # default: playwright test --project=chromium
+# NEXT_COVERAGE_CMD=""        # only with a custom NEXT_UNIT_CMD; must write coverage/lcov.info
 
 # ---- backend ---------------------------------------------------------------
 # BACKEND_FORMAT_ON_EDIT=1
@@ -48,3 +53,4 @@
 # BACKEND_CODEGEN_CMD=""      # default: make generate / prisma / sqlc / buf
 # BACKEND_MIGRATION_CHECK_CMD=""   # default: make migration-check
 # BACKEND_INTEGRATION_CMD=""  # default: make test-integration && make test-contract
+# BACKEND_COVERAGE_CMD=""     # default: make coverage, else pytest-cov / go -coverprofile / vitest coverage
