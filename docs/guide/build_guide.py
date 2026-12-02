@@ -291,6 +291,19 @@ def scene_kit():
     return v.svg(330, 290)
 
 
+def scene_book():
+    """3D notebook = project memory."""
+    v = Iso(160, 20, 19)
+    v.shadow(0, 0, 9, 12, .1)
+    v.box(0, 0, 0, 9, 12, .5, shade(COL["core"], -.15))          # back cover
+    v.box(.25, .25, .5, 8.5, 11.5, 1.3, "#FFFFFF")                 # pages
+    v.box(0, 0, 1.8, 9, 12, .45, COL["core"])                      # front cover
+    v.box(6.4, -.01, .5, .9, .3, 2.6, COL["warn"], edge=False)    # bookmark
+    v.top_text(4.5, 4.4, 2.25, "project_", 22)
+    v.top_text(4.5, 6.6, 2.25, "context.md", 22)
+    return v.svg(400, 300)
+
+
 def scene_loop():
     """Flat flowchart of the daily loop."""
     def card(x, y, w, h, t, sub, c):
@@ -480,22 +493,44 @@ pages.append(page(f'''
 {tip("It is fast. If nothing changed since the last pass, the check is skipped in under 1 second.", "ok")}
 ''', 7))
 
+# 8 ── project memory
+pages.append(page(f'''
+{h1("Project memory", "project_context.md")}
+<div class="two"><div><p class="big" style="margin:0">When a chat ends, Claude forgets it. The file {code("project_context.md")} is the project’s <b>memory</b>. Claude keeps it up to date for you.</p></div>{scene_book()}</div>
+<div class="grid3">
+  <div class="card c-blue"><div class="num">1</div><h3>New chat</h3><p>Claude gets the <b>“Current state”</b> from the file automatically.</p></div>
+  <div class="card c-green"><div class="num">2</div><h3>Before work</h3><p>Claude is told to check <b>old decisions</b> in the file before changing things.</p></div>
+  <div class="card c-orange"><div class="num">3</div><h3>After work</h3><p>Claude adds a <b>short entry</b>. If it forgets, it is reminded <b>once</b>.</p></div>
+</div>
+<div class="file"><div class="fname">project_context.md (part of a real one from our test)</div>
+<pre>## Current state
+- **Key decisions:** Another user's order ALWAYS returns 404,
+  never 403, so an order's existence is never revealed.
+
+## Log
+### YYYY-MM-DD: Add DELETE /orders/&#123;order_id&#125;
+- **What:** Owner can delete their order (204) ...
+- **Why:** User request.</pre></div>
+{tip("In our test, a <b>brand-new chat</b> explained the past work and the “404, never 403” rule without being told. Don’t want it? Type " + code("/core:gate context-off") + ". Never put passwords or keys in it.", "ok")}
+''', 8))
+
 # 8 ── commands
 cmds = [
     ("/core:new-feature login page", "Build a new feature step by step. Claude asks questions, writes a plan, waits for your OK."),
     ("/core:fix-issue #42", "Fix a bug. Claude first writes a test that shows the bug, then fixes it."),
     ("/core:phase-complete", "Big check at the end of a milestone: all tests, build, security, code review. Writes a report."),
     ("/core:gate status", "See which checks are on or off."),
+    ("/core:context", "Show the project memory. Add “tidy” to shorten it when it gets long."),
     ("/core:retro", "Once a week: Claude suggests how to make the setup better."),
 ]
 crow = "".join(f'<tr><td class="cmd">{code(c)}</td><td>{d}</td></tr>' for c, d in cmds)
 pages.append(page(f'''
 {h1("Commands to remember", "Cheat sheet")}
 <p class="big">Type these <b>inside Claude</b>. They start with a slash ( / ).</p>
-{scene_key()}
+<div style="width:72%;margin:-6px auto -10px">{scene_key()}</div>
 <table class="simple cmds">{crow}</table>
 {tip("You don’t <i>need</i> any command. The automatic checks work even if you never type one.")}
-''', 8))
+''', 9))
 
 # 9 ── device tests switch
 pages.append(page(f'''
@@ -512,7 +547,7 @@ pages.append(page(f'''
 <tr><td>Backend</td><td>Run your integration tests ({code("make test-integration")}). Docker must be running.</td></tr>
 </table>
 {tip("Need to pause <b>all</b> checks for a moment? Type " + code("/core:gate off") + ". Turn them back with " + code("/core:gate on") + ".", "warn")}
-''', 9))
+''', 10))
 
 # 10 ── settings file
 pages.append(page(f'''
@@ -531,7 +566,7 @@ GATE_NOTIFY=0</pre></div>
   <div class="card"><h3>Where is the full list?</h3><p>In the project on GitHub: {code("shared/gates.conf.example")}</p></div>
   <div class="card"><h3>Share with your team</h3><p>Commit {code(".claude/gates.conf")} to git. Everyone gets the same checks.</p></div>
 </div>
-''', 10))
+''', 11))
 
 # 11 ── problems
 faq = [
@@ -546,7 +581,7 @@ pages.append(page(f'''
 {h1("Problems? Quick fixes", "Help")}
 <div class="two"><p class="big">Something not working? Find your problem below. Most fixes take <b>one minute</b>.</p>{scene_kit()}</div>
 {frows}
-''', 11))
+''', 12))
 
 # 12 ── update + summary
 pages.append(page(f'''
@@ -565,7 +600,7 @@ pages.append(page(f'''
   {plugin_icon("core", "CORE", 60)}
   <div><b>Questions or ideas?</b><br>Open an issue: github.com/{REPO}/issues<br><span class="muted">Shipgate and this guide are made by Dinesh Wayaman.</span></div>
 </div>
-''', 12))
+''', 13))
 
 
 CSS = f'''

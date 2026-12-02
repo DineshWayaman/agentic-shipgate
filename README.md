@@ -15,7 +15,7 @@ Install it once. Then each new project needs only `/<stack>:setup`.
 
 | Plugin | Hooks (run automatically) | Skills (you or Claude invoke) | Agents |
 |---|---|---|---|
-| **core** | Desktop notification when Claude needs input or finishes | `/core:phase-complete` · `/core:new-feature` · `/core:fix-issue` · `/core:gate` · `/core:retro` | `security-auditor` |
+| **core** | **Project memory:** loads `project_context.md` at session start and asks Claude to log every change · desktop notification when Claude needs input or finishes | `/core:context` · `/core:phase-complete` · `/core:new-feature` · `/core:fix-issue` · `/core:gate` · `/core:retro` | `security-auditor` |
 | **android** | ktlint on edit · unit tests + lint on stop · device tests + Maestro on stop (opt-in) | `/android:setup` · `android:device-verify` | `android-test-runner`, `android-security-auditor` |
 | **flutter** | dart format on edit · build_runner + analyze + test on stop · integration_test + Maestro (opt-in) | `/flutter:setup` · `flutter:device-verify` | `flutter-test-runner`, `flutter-security-auditor` |
 | **nextjs** | prettier/biome + eslint --fix on edit · tsc + eslint + *related* tests on stop · Playwright (opt-in) | `/nextjs:setup` · `nextjs:e2e-verify` | `web-test-runner`, `nextjs-security-auditor` |
@@ -81,11 +81,31 @@ Claude done  ──► Stop hook:
   `"next"` in package.json, …) and do nothing in other projects.
 - **Requires** `git` and `jq`. Without `jq` the gates skip with a warning.
 
+### Project memory: `project_context.md`
+
+Claude forgets everything when a session ends. The core plugin keeps a memory file at the project root:
+
+- **Session start:** the file's `## Current state` and the latest log titles are given to Claude automatically.
+- **During work:** the `core:context` skill tells Claude to check past decisions before changing an area,
+  and to answer "what did we do / why" questions from the file.
+- **After work:** if project files changed and the file wasn't updated, the Stop hook asks Claude **once**
+  to add a short entry (what · why · files · decisions · next) and refresh `Current state`.
+- The file is meant to be committed, so teammates and future sessions share the same memory. It never holds secrets.
+
+Turn it off with `/core:gate context-off`, or set `CONTEXT_LOG=0` in `.claude/gates.conf`.
+
+Tested in live headless sessions on the backend sample:
+- session 1 created the file and recorded a "404, never 403" product decision;
+- a fresh session 2 explained the past work and that rule from memory alone;
+- a fresh session 3 built a DELETE endpoint following the rule and logged it at the top;
+- on a tiny task where Claude skipped logging, the hook asked once and then stepped aside.
+
 ### Switches (per project)
 
 | Command | Effect |
 |---|---|
 | `/core:gate e2e-on` / `e2e-off` | Turn the slow device / browser / integration gate on or off (`.claude/e2e-gate-on`) |
+| `/core:gate context-off` / `context-on` | Stop or restart asking Claude to log work in `project_context.md` |
 | `/core:gate off` / `on` | Kill switch for all gates (`.claude/gates-off`) |
 | `/core:gate reset` | Forget pass hashes, so every gate re-runs |
 | `/core:gate status` | Show the current state |
@@ -123,7 +143,7 @@ tests, the retry cap released Claude after 3 rounds with a warning.
 shared/gate-lib.sh          helpers for every gate (single source of truth)
 shared/gates.conf.example   per-project config template
 scripts/sync-lib.sh         copies gate-lib.sh into each plugin (plugins can't share files)
-tests/run-tests.sh          44 hook tests against fake projects with stubbed tools (no SDKs needed)
+tests/run-tests.sh          58 hook tests against fake projects with stubbed tools (no SDKs needed)
 scripts/make-icons.py       regenerates plugins/*/.claude-plugin/icon.png (Pillow)
 plugins/<name>/             .claude-plugin/plugin.json · hooks/ · skills/ · agents/
 ```

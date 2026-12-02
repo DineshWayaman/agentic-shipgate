@@ -1,6 +1,13 @@
 {
-  "description": "Desktop notifications when Claude needs input or finishes a task.",
+  "description": "Desktop notifications, plus project memory: loads project_context.md at session start and makes sure every piece of work is logged in it.",
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/context-load.sh\"", "timeout": 15 }
+        ]
+      }
+    ],
     "Notification": [
       {
         "hooks": [
@@ -11,7 +18,8 @@
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/notify.sh\" stop", "timeout": 10 }
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/notify.sh\" stop", "timeout": 10 },
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/context-gate.sh\"", "timeout": 30 }
         ]
       }
     ]

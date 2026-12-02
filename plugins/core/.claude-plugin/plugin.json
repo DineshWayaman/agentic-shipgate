@@ -1,8 +1,8 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "core",
-  "version": "1.0.1",
-  "description": "Stack-agnostic agentic workflow: notifications, phase-complete gate, feature/bugfix flows, gate switches, retro, security auditor.",
+  "version": "1.1.0",
+  "description": "Stack-agnostic agentic workflow: project memory (project_context.md), notifications, phase-complete gate, feature/bugfix flows, gate switches, retro, security auditor.",
   "author": {
     "name": "Dinesh Wayaman"
   },

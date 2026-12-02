@@ -7,6 +7,10 @@
 # GATE_MAX_LINES=60           # failure lines fed back to Claude
 # GATE_NOTIFY=1               # desktop notifications (0 = off)
 
+# ---- core: project memory ---------------------------------------------------
+# CONTEXT_LOG=1               # ask Claude to log each piece of work (0 = off)
+# CONTEXT_FILE="project_context.md"
+
 # ---- android ---------------------------------------------------------------
 # ANDROID_FORMAT_ON_EDIT=1
 # ANDROID_UNIT_TASKS="testDebugUnitTest lintDebug"

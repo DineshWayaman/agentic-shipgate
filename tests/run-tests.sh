@@ -52,7 +52,7 @@ called() { grep -q -- "$1" "$CALLS" 2>/dev/null; }
 
 # =================================================================================
 section "shared library"
-for p in android flutter nextjs backend; do
+for p in core android flutter nextjs backend; do
   if cmp -s "$ROOT/shared/gate-lib.sh" "$PL/$p/hooks/lib/gate-lib.sh"; then ok "$p lib in sync"
   else bad "$p/hooks/lib/gate-lib.sh differs from shared/ (run scripts/sync-lib.sh)"; fi
 done
@@ -280,6 +280,55 @@ called "notify-send" && grep -q "Finished" "$CALLS" && ok "Stop with no gate -> 
 reset_calls; echo "GATE_NOTIFY=0" > "$C/.claude/gates.conf"
 (cd "$C" && printf '%s' "$STOP" | CLAUDE_PROJECT_DIR="$C" bash "$S/notify.sh" stop)
 ! called notify-send && ok "GATE_NOTIFY=0 disables notifications" || bad "notify not disabled"
+
+# =================================================================================
+section "core project context (project_context.md)"
+X="$(new_repo ctx)"; S="$PL/core/hooks"
+echo "print('a')" > "$X/app.py"; commit_all "$X"
+START='{"hook_event_name":"SessionStart","source":"startup"}'
+
+run_hook "$S/context-load.sh" "$X" "$START"
+[ $RC = 0 ] && jq -e '.hookSpecificOutput.additionalContext | test("no project_context.md yet")' <<<"$OUT" >/dev/null \
+  && [ -f "$X/.claude/.gate-state/context.fp" ] && ok "SessionStart without file: tells Claude + sets baseline" || bad "context-load (no file)" "$OUT $ERR"
+
+run_hook "$S/context-gate.sh" "$X" "$STOP"
+[ $RC = 0 ] && ok "no changes -> no request to log" || bad "should not block without changes" "$ERR"
+
+echo "print('b')" > "$X/app.py"
+run_hook "$S/context-gate.sh" "$X" "$STOP"
+[ $RC = 2 ] && grep -q "create project_context.md" <<<"$ERR" && grep -q "app.py" <<<"$ERR" \
+  && ok "change without log -> blocks, asks to CREATE the file, lists changed files" || bad "should block" "$RC $ERR"
+
+printf '# Project context\n\n## Current state\n- **Project:** demo\n\n## Log\n\n### 2026-12-02: change print\n- **What:** b\n' > "$X/project_context.md"
+run_hook "$S/context-gate.sh" "$X" "$STOP_ACTIVE"
+[ $RC = 0 ] && ok "file created -> passes" || bad "should pass after logging" "$ERR"
+run_hook "$S/context-gate.sh" "$X" "$STOP"
+[ $RC = 0 ] && ok "same state -> stays quiet" || bad "should stay quiet" "$ERR"
+
+echo "print('c')" > "$X/app.py"
+run_hook "$S/context-gate.sh" "$X" "$STOP"
+[ $RC = 2 ] && grep -q "TOP of '## Log'" <<<"$ERR" && ok "next change -> asks to ADD an entry" || bad "should ask for entry" "$ERR"
+run_hook "$S/context-gate.sh" "$X" "$STOP_ACTIVE"
+[ $RC = 0 ] && grep -q "was not logged" <<<"$OUT" && ok "asks only ONCE per change set, then releases with a note" || bad "ask-once" "$RC $OUT"
+echo "print('c2')" > "$X/app.py"; run_hook "$S/context-gate.sh" "$X" "$STOP"
+[ $RC = 2 ] && ok "a NEW change -> asks again" || bad "should ask for new change" "$RC"
+
+run_hook "$S/context-load.sh" "$X" "$START"
+jq -e '.hookSpecificOutput.additionalContext | (test("Project:\\*\\* demo") and test("2026-12-02: change print"))' <<<"$OUT" >/dev/null \
+  && ok "SessionStart loads Current state + recent entry titles" || bad "context-load content" "$OUT"
+echo "print('d')" > "$X/app.py"; run_hook "$S/context-gate.sh" "$X" "$STOP"
+touch "$X/.claude/context-off"; run_hook "$S/context-gate.sh" "$X" "$STOP"
+[ $RC = 0 ] && ok ".claude/context-off disables the log request" || bad "context-off" "$ERR"
+rm "$X/.claude/context-off"; echo "CONTEXT_LOG=0" > "$X/.claude/gates.conf"; run_hook "$S/context-gate.sh" "$X" "$STOP"
+[ $RC = 0 ] && ok "CONTEXT_LOG=0 disables it" || bad "CONTEXT_LOG=0" "$ERR"
+rm "$X/.claude/gates.conf"
+(cd "$X" && git add -A && git commit -qm "work")
+run_hook "$S/context-load.sh" "$X" "$START"; echo "x" > "$X/.claude/notes"
+run_hook "$S/context-gate.sh" "$X" "$STOP"
+[ $RC = 0 ] && ok "changes only inside .claude/ are ignored" || bad ".claude ignored" "$ERR"
+P2="$WORK/nogit"; mkdir -p "$P2"; echo a > "$P2/a.txt"
+run_hook "$S/context-gate.sh" "$P2" "$STOP"
+[ $RC = 0 ] && ok "not a git repo -> no-op" || bad "nogit"
 
 # =================================================================================
 printf '\n\033[1mResult: %d passed, %d failed\033[0m\n' "$PASS" "$FAIL"

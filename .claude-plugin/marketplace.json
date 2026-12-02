@@ -1,17 +1,19 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "agentic-shipgate",
-  "owner": { "name": "Dinesh Wayaman" },
+  "owner": {
+    "name": "Dinesh Wayaman"
+  },
   "metadata": {
     "description": "Agentic coding setups: automatic quality gates, device/browser/integration testing, and end-of-phase security reviews for Android, Flutter, Next.js and backend projects.",
-    "version": "1.0.1"
+    "version": "1.1.0"
   },
   "plugins": [
     {
       "name": "core",
       "source": "./plugins/core",
-      "description": "Stack-agnostic workflow: desktop notifications, /core:phase-complete gate, new-feature and fix-issue flows, gate switches, weekly retro, generic security auditor.",
-      "version": "1.0.1",
+      "description": "Stack-agnostic workflow: project memory in project_context.md (loaded every session, updated after every change), desktop notifications, /core:phase-complete, new-feature and fix-issue flows, gate switches, weekly retro, generic security auditor.",
+      "version": "1.1.0",
       "category": "development"
     },
     {
