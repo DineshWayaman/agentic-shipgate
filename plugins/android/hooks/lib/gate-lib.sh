@@ -105,7 +105,11 @@ gate_begin_work() {
 
 # Run a shell command string; output is captured in GATE_OUT. Returns its exit code.
 gate_run() {
-  GATE_OUT="$(bash -c "$1" 2>&1)"
+  local rc
+  GATE_OUT="$(bash -c "$1" 2>&1)"; rc=$?
+  # progress reporters redraw lines with \r and colour codes: normalise to plain lines
+  GATE_OUT="$(printf '%s\n' "$GATE_OUT" | tr '\r' '\n' | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' | grep -v '^[[:space:]]*$')"
+  return $rc
 }
 
 # Block Claude: print a trimmed failure report to stderr and exit 2.
@@ -116,7 +120,9 @@ gate_fail() {
     echo "❌ QUALITY GATE FAILED: $1"
     echo "Fix the root cause, then finish again. Do NOT delete, skip or weaken tests/lint rules to make this pass."
     echo "----"
-    if [ -n "${2:-}" ] && printf '%s\n' "$GATE_OUT" | grep -Eq "$2"; then
+    if [ "$(printf '%s\n' "$GATE_OUT" | wc -l)" -le "$GATE_MAX_LINES" ]; then
+      printf '%s\n' "$GATE_OUT"                       # short output: show all of it
+    elif [ -n "${2:-}" ] && printf '%s\n' "$GATE_OUT" | grep -Eq "$2"; then
       printf '%s\n' "$GATE_OUT" | grep -E -A4 "$2" | head -n "$GATE_MAX_LINES"
     else
       printf '%s\n' "$GATE_OUT" | tail -n "$GATE_MAX_LINES"

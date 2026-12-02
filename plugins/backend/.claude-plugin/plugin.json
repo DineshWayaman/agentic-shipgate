@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "backend",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Backend service quality gates, Docker integration testing, and OWASP API security review for agentic coding.",
   "author": {
     "name": "Dinesh Wayaman"

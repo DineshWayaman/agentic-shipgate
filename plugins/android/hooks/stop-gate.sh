@@ -24,9 +24,12 @@ gate_retry_guard android
 gate_begin_work
 ran=""
 
+# Gradle prints a line per task; drop the up-to-date noise so failures stay visible.
+GRADLE_QUIET="2>&1 | grep -vE '^> Task .*( UP-TO-DATE| SKIPPED| NO-SOURCE| FROM-CACHE)?\$' ; exit \${PIPESTATUS[0]}"
+
 # ---- 1. Unit tests + lint ---------------------------------------------------
 if [ $need_unit = 1 ]; then
-  gate_run "./gradlew ${ANDROID_UNIT_TASKS:-testDebugUnitTest lintDebug} --console=plain --continue" \
+  gate_run "./gradlew ${ANDROID_UNIT_TASKS:-testDebugUnitTest lintDebug} --console=plain --continue $GRADLE_QUIET" \
     || gate_fail "Android unit tests / lint" 'FAILED|^e: |error:|Exception|expected|Lint found|What went wrong'
   gate_mark_passed unit "$HASH"
   ran="unit tests + lint"
@@ -40,7 +43,7 @@ $(adb -s "$dev" logcat -d -t 400 '*:E' 2>/dev/null | grep -Ev 'chatty|^-----' | 
 
   if [ -n "$dev" ]; then
     export ANDROID_SERIAL="$dev"
-    gate_run "./gradlew ${ANDROID_CONNECTED_TASK:-connectedDebugAndroidTest} --console=plain" \
+    gate_run "./gradlew ${ANDROID_CONNECTED_TASK:-connectedDebugAndroidTest} --console=plain $GRADLE_QUIET" \
       || { logcat; gate_fail "Instrumented tests on $dev" 'FAILED|Exception|expected|What went wrong'; }
     if [ "${ANDROID_MAESTRO:-1}" = "1" ] && [ -d .maestro ] && command -v maestro >/dev/null 2>&1; then
       gate_run "./gradlew -q ${ANDROID_INSTALL_TASK:-installDebug} && maestro --device $dev test .maestro/" \
@@ -50,7 +53,7 @@ $(adb -s "$dev" logcat -d -t 400 '*:E' 2>/dev/null | grep -Ev 'chatty|^-----' | 
       ran="$ran${ran:+, }device tests"
     fi
   elif grep -qs "managedDevices" ./*/build.gradle* build.gradle*; then
-    gate_run "./gradlew ${ANDROID_MANAGED_DEVICE_TASK:-pixel6api34DebugAndroidTest} --console=plain" \
+    gate_run "./gradlew ${ANDROID_MANAGED_DEVICE_TASK:-pixel6api34DebugAndroidTest} --console=plain $GRADLE_QUIET" \
       || gate_fail "Managed-device instrumented tests" 'FAILED|Exception|expected|What went wrong'
     ran="$ran${ran:+, }managed-device tests"
   else

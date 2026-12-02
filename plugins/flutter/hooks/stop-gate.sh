@@ -42,7 +42,7 @@ if [ $need_unit = 1 ]; then
   gate_run "$FL analyze ${FLUTTER_ANALYZE_ARGS:---no-fatal-infos}" \
     || gate_fail "flutter analyze" ' error | warning |error •|warning •'
   if [ -d test ]; then
-    gate_run "$FL test ${FLUTTER_TEST_ARGS:-} --reporter compact" \
+    gate_run "$FL test ${FLUTTER_TEST_ARGS:-} --reporter expanded" \
       || gate_fail "flutter test" '\[E\]|Expected|Actual|Exception|Error:|FAILED|Some tests failed'
   fi
   gate_mark_passed unit "$HASH"

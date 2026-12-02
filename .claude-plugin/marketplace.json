@@ -4,42 +4,42 @@
   "owner": { "name": "Dinesh Wayaman" },
   "metadata": {
     "description": "Agentic coding setups: automatic quality gates, device/browser/integration testing, and end-of-phase security reviews for Android, Flutter, Next.js and backend projects.",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   "plugins": [
     {
       "name": "core",
       "source": "./plugins/core",
       "description": "Stack-agnostic workflow: desktop notifications, /core:phase-complete gate, new-feature and fix-issue flows, gate switches, weekly retro, generic security auditor.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "development"
     },
     {
       "name": "android",
       "source": "./plugins/android",
       "description": "Native Android (Kotlin/Gradle): ktlint on edit, unit tests + lint gate, device/managed-device + Maestro gate, test runner and MASVS security auditor agents, project setup.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "development"
     },
     {
       "name": "flutter",
       "source": "./plugins/flutter",
       "description": "Flutter: dart format on edit, build_runner + analyze + test gate, integration_test + Maestro on device, test runner and security auditor agents, project setup.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "development"
     },
     {
       "name": "nextjs",
       "source": "./plugins/nextjs",
       "description": "Next.js: prettier/eslint on edit, tsc + eslint + related Vitest gate, Playwright e2e gate, test runner and Next.js security auditor agents, project setup.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "development"
     },
     {
       "name": "backend",
       "source": "./plugins/backend",
       "description": "Backend services (Python/Go/Node/JVM/Rust): format on edit, typecheck + lint + unit + migration-drift gate, Docker integration/contract gate, OWASP API Top 10 auditor, project setup.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "development"
     }
   ]

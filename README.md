@@ -103,6 +103,18 @@ what you need: build variants/flavors, custom commands, monorepo app dir, notifi
 | `/core:phase-complete sprint-3` | Full suites + coverage + device/e2e + prod build + `/security-review` + stack audit + `/code-review` → report in `docs/phase-reports/` |
 | `/core:retro` (weekly) | Proposes CLAUDE.md, gate and permission improvements from the week's work |
 
+## Tested on real projects
+
+v1.0.1 was also checked against real Android (Gradle 8.14 / AGP 8.13), Flutter 3.44, Next.js 15 + Vitest,
+and FastAPI + uv + ruff + pytest sample projects:
+- real bugs, type errors, lint errors and a removed ownership check (BOLA) were all blocked, with the
+  actual compiler or test output fed back to Claude;
+- fixes passed, and unchanged code was skipped in under 1s.
+
+In a live headless Claude Code session, the backend gate caught a business-rule change that broke an
+existing test. Claude then fixed the test by itself and the gate passed. When the prompt forbade touching
+tests, the retry cap released Claude after 3 rounds with a warning.
+
 ## Developing the marketplace
 
 ```
@@ -110,6 +122,7 @@ shared/gate-lib.sh          helpers for every gate (single source of truth)
 shared/gates.conf.example   per-project config template
 scripts/sync-lib.sh         copies gate-lib.sh into each plugin (plugins can't share files)
 tests/run-tests.sh          44 hook tests against fake projects with stubbed tools (no SDKs needed)
+scripts/make-icons.py       regenerates plugins/*/.claude-plugin/icon.png (Pillow)
 plugins/<name>/             .claude-plugin/plugin.json · hooks/ · skills/ · agents/
 ```
 
