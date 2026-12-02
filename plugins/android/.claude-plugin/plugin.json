@@ -1,0 +1,18 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "android",
+  "version": "1.0.0",
+  "description": "Android (Kotlin/Gradle) quality gates, device testing, and security review for agentic coding.",
+  "author": {
+    "name": "Dinesh Wayaman"
+  },
+  "keywords": [
+    "android",
+    "kotlin",
+    "testing",
+    "maestro"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/DineshWayaman/agentic-shipgate",
+  "repository": "https://github.com/DineshWayaman/agentic-shipgate"
+}

@@ -1,0 +1,20 @@
+{
+  "description": "Android quality gates: ktlint/spotless on edit; unit tests + lint (and optional device tests) before Claude finishes.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/format-kotlin.sh\"", "timeout": 120 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/stop-gate.sh\"", "timeout": 2400 }
+        ]
+      }
+    ]
+  }
+}

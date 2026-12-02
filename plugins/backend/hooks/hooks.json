@@ -1,0 +1,20 @@
+{
+  "description": "Backend quality gates: format/autofix on edit; typecheck + lint + unit tests + migration drift (and optional integration/contract tests) before Claude finishes.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/format-file.sh\"", "timeout": 60 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/stop-gate.sh\"", "timeout": 2400 }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,124 @@
+# agentic-shipgate
+
+A plugin marketplace for [Claude Code](https://claude.com/claude-code).
+
+Reusable agentic-coding setups for **Android, Flutter, Next.js and backend** projects:
+- quality gates that run automatically,
+- device, browser and integration testing,
+- end-of-phase security reviews.
+
+Install it once. Then each new project needs only `/<stack>:setup`.
+
+## Plugins
+
+| Plugin | Hooks (run automatically) | Skills (you or Claude invoke) | Agents |
+|---|---|---|---|
+| **core** | Desktop notification when Claude needs input or finishes | `/core:phase-complete` · `/core:new-feature` · `/core:fix-issue` · `/core:gate` · `/core:retro` | `security-auditor` |
+| **android** | ktlint on edit · unit tests + lint on stop · device tests + Maestro on stop (opt-in) | `/android:setup` · `android:device-verify` | `android-test-runner`, `android-security-auditor` |
+| **flutter** | dart format on edit · build_runner + analyze + test on stop · integration_test + Maestro (opt-in) | `/flutter:setup` · `flutter:device-verify` | `flutter-test-runner`, `flutter-security-auditor` |
+| **nextjs** | prettier/biome + eslint --fix on edit · tsc + eslint + *related* tests on stop · Playwright (opt-in) | `/nextjs:setup` · `nextjs:e2e-verify` | `web-test-runner`, `nextjs-security-auditor` |
+| **backend** | format by language on edit · typecheck + lint + unit + migration drift on stop · Docker integration/contract (opt-in) | `/backend:setup` · `backend:integration-verify` | `backend-test-runner`, `backend-security-auditor` |
+
+## Install
+
+```bash
+# 1. Register the marketplace (once per machine)
+claude plugin marketplace add DineshWayaman/agentic-shipgate
+
+# 2. core everywhere (user scope)
+claude plugin install core@agentic-shipgate
+
+# 3. Stack plugin per project, from inside the project folder
+#    (project scope writes enabledPlugins into .claude/settings.json, so teammates get it too)
+cd ~/code/my-android-app && claude plugin install android@agentic-shipgate --scope project
+```
+
+Or inside Claude Code: `/plugin marketplace add DineshWayaman/agentic-shipgate`, then `/plugin` to browse and install.
+
+**For teams:** commit this to the project's `.claude/settings.json`. Teammates who trust the folder are then
+prompted to install the marketplace and plugins automatically:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "agentic-shipgate": { "source": { "source": "github", "repo": "DineshWayaman/agentic-shipgate" } }
+  },
+  "enabledPlugins": { "core@agentic-shipgate": true, "android@agentic-shipgate": true }
+}
+```
+
+Then, inside Claude Code in that project:
+
+```
+/android:setup        (or /flutter:setup, /nextjs:setup, /backend:setup)
+```
+
+The setup skill:
+1. analyzes the project,
+2. adds the missing tooling (asking for approval first),
+3. writes `CLAUDE.md`, the permissions in `.claude/settings.json`, and `.claude/gates.conf`,
+4. checks that the gates fire.
+
+## How the gates work
+
+```
+Edit a file  ──► PostToolUse hook: format / autofix that file           (never blocks)
+Claude done  ──► Stop hook:
+                   1. codegen if needed (build_runner / prisma / sqlc …)
+                   2. fast gate: typecheck + lint + unit tests          ── fail ─► exit 2: Claude keeps fixing
+                   3. slow gate (only if .claude/e2e-gate-on exists):
+                      device / Playwright / Docker integration tests    ── fail ─► exit 2
+                   pass ─► "✅ … gates passed" + desktop notification
+```
+
+- **Only runs when relevant.** The gate exits immediately if the stack's files are unchanged vs `HEAD`.
+  It also exits if the current change set already passed: a hash is kept in `.claude/.gate-state/`.
+- **Retry cap.** After 3 consecutive failed fix rounds, Claude is allowed to stop and you get a warning
+  plus a notification. Change the cap with `GATE_MAX_RETRIES`.
+- **Safe no-op elsewhere.** Each stack's hooks check for their own project markers (`gradlew`, `pubspec.yaml`,
+  `"next"` in package.json, …) and do nothing in other projects.
+- **Requires** `git` and `jq`. Without `jq` the gates skip with a warning.
+
+### Switches (per project)
+
+| Command | Effect |
+|---|---|
+| `/core:gate e2e-on` / `e2e-off` | Turn the slow device / browser / integration gate on or off (`.claude/e2e-gate-on`) |
+| `/core:gate off` / `on` | Kill switch for all gates (`.claude/gates-off`) |
+| `/core:gate reset` | Forget pass hashes, so every gate re-runs |
+| `/core:gate status` | Show the current state |
+
+### Configuration
+
+Copy [`shared/gates.conf.example`](shared/gates.conf.example) to `<project>/.claude/gates.conf` and uncomment
+what you need: build variants/flavors, custom commands, monorepo app dir, notifications.
+
+## Daily workflow
+
+| You type | What happens |
+|---|---|
+| `/core:new-feature add biometric login` | Interview → spec in `docs/specs/` → plan (you approve) → test-first build → device/e2e verify |
+| `/core:fix-issue #42` or `PROJ-123` | Read the issue → failing test reproduces it → root-cause fix → verify |
+| *(just chat)* | Hooks still format on every edit and run the gates whenever Claude finishes |
+| `/core:phase-complete sprint-3` | Full suites + coverage + device/e2e + prod build + `/security-review` + stack audit + `/code-review` → report in `docs/phase-reports/` |
+| `/core:retro` (weekly) | Proposes CLAUDE.md, gate and permission improvements from the week's work |
+
+## Developing the marketplace
+
+```
+shared/gate-lib.sh          helpers for every gate (single source of truth)
+shared/gates.conf.example   per-project config template
+scripts/sync-lib.sh         copies gate-lib.sh into each plugin (plugins can't share files)
+tests/run-tests.sh          44 hook tests against fake projects with stubbed tools (no SDKs needed)
+plugins/<name>/             .claude-plugin/plugin.json · hooks/ · skills/ · agents/
+```
+
+After changing anything:
+
+```bash
+scripts/sync-lib.sh && tests/run-tests.sh
+claude plugin validate . && for p in plugins/*; do claude plugin validate "$p"; done
+claude plugin marketplace update agentic-shipgate     # pick up changes in installed copies
+```
+
+Bump `version` in the plugin's `plugin.json` and in `.claude-plugin/marketplace.json` when you publish changes.

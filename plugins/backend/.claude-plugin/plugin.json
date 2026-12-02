@@ -1,0 +1,18 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "Backend service quality gates, Docker integration testing, and OWASP API security review for agentic coding.",
+  "author": {
+    "name": "Dinesh Wayaman"
+  },
+  "keywords": [
+    "backend",
+    "api",
+    "testcontainers",
+    "security"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/DineshWayaman/agentic-shipgate",
+  "repository": "https://github.com/DineshWayaman/agentic-shipgate"
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "flutter",
+  "version": "1.0.0",
+  "description": "Flutter quality gates, on-device integration testing, and security review for agentic coding.",
+  "author": {
+    "name": "Dinesh Wayaman"
+  },
+  "keywords": [
+    "flutter",
+    "dart",
+    "testing"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/DineshWayaman/agentic-shipgate",
+  "repository": "https://github.com/DineshWayaman/agentic-shipgate"
+}

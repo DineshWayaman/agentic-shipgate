@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+# Hook test suite: runs every hook script against throwaway fake projects with stubbed tools
+# (gradlew, flutter, dart, tsc, eslint, vitest, make, adb, docker, notify-send...).
+# No real SDKs needed. Usage: tests/run-tests.sh
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PL="$ROOT/plugins"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/gate-tests.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+PASS=0; FAIL=0
+
+ok()   { PASS=$((PASS+1)); printf '  \033[32m✔\033[0m %s\n' "$1"; }
+bad()  { FAIL=$((FAIL+1)); printf '  \033[31m✘ %s\033[0m\n' "$1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/      /' | head -20; }
+section() { printf '\n\033[1m%s\033[0m\n' "$1"; }
+
+# ---- stub toolbox ----------------------------------------------------------------
+# Every stub logs "<name> <args>" to $CALLS and fails if $WORK/fail-<name> exists.
+STUBS="$WORK/stubs"; mkdir -p "$STUBS"
+CALLS="$WORK/calls.log"
+mkstub() { # name [stdout-text]
+  cat > "$STUBS/$1" <<EOF
+#!/usr/bin/env bash
+echo "$1 \$*" >> "$CALLS"
+if [ -f "$WORK/fail-$1" ]; then echo "$1: FAILED: simulated failure (expected: 1, actual: 2)"; echo "error: boom in Thing.kt:12"; exit 1; fi
+${2:-}
+exit 0
+EOF
+  chmod +x "$STUBS/$1"
+}
+for s in ktlint notify-send make docker emulator maestro sqlc goimports gofmt; do mkstub "$s"; done
+mkstub adb 'if [ "$1" = devices ]; then echo "List of devices attached"; [ -f "'"$WORK"'/adb-device" ] && printf "emulator-5554\tdevice\n"; fi'
+mkstub flutter 'if [ "$1" = devices ]; then [ -f "'"$WORK"'/adb-device" ] && echo "[{\"id\":\"emulator-5554\",\"targetPlatform\":\"android-x64\"}]" || echo "[]"; fi'
+mkstub dart
+export PATH="$STUBS:$PATH"
+
+# Run a hook: run_hook <script> <project> <json>  -> sets RC, OUT, ERR
+run_hook() {
+  local script="$1" proj="$2" json="$3"
+  OUT="$(cd "$proj" && printf '%s' "$json" | CLAUDE_PROJECT_DIR="$proj" GATE_NOTIFY=1 bash "$script" 2>"$WORK/stderr")"
+  RC=$?; ERR="$(cat "$WORK/stderr")"
+}
+new_repo() { # new_repo <name> -> echoes path; initial commit
+  local d="$WORK/$1"; mkdir -p "$d"; (cd "$d" && git init -q && git config user.email t@t && git config user.name t \
+    && git config commit.gpgsign false); echo "$d"
+}
+commit_all() { (cd "$1" && git add -A && git commit -qm init); }
+STOP='{"hook_event_name":"Stop","stop_hook_active":false}'
+STOP_ACTIVE='{"hook_event_name":"Stop","stop_hook_active":true}'
+edit_json() { printf '{"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$1"; }
+reset_calls() { : > "$CALLS"; rm -f "$WORK"/fail-* "$WORK/adb-device"; }
+called() { grep -q -- "$1" "$CALLS" 2>/dev/null; }
+
+# =================================================================================
+section "shared library"
+for p in android flutter nextjs backend; do
+  if cmp -s "$ROOT/shared/gate-lib.sh" "$PL/$p/hooks/lib/gate-lib.sh"; then ok "$p lib in sync"
+  else bad "$p/hooks/lib/gate-lib.sh differs from shared/ (run scripts/sync-lib.sh)"; fi
+done
+for f in "$PL"/*/hooks/*.sh "$ROOT"/shared/*.sh "$ROOT"/scripts/*.sh; do
+  bash -n "$f" 2>/dev/null || bad "syntax error: $f"
+done; ok "all scripts parse"
+for f in "$PL"/*/hooks/hooks.json "$ROOT"/.claude-plugin/marketplace.json "$PL"/*/.claude-plugin/plugin.json; do
+  jq empty "$f" 2>/dev/null || bad "invalid JSON: $f"
+done; ok "all JSON parses"
+
+# =================================================================================
+section "android"
+A="$(new_repo android)"; S="$PL/android/hooks"
+mkdir -p "$A/app/src/main/java"
+cat > "$A/gradlew" <<EOF
+#!/usr/bin/env bash
+echo "gradlew \$*" >> "$CALLS"
+for t in "\$@"; do [ -f "$WORK/fail-gradle-\$t" ] && { echo "> Task :app:\$t FAILED"; echo "e: Foo.kt:3 Unresolved reference: bar"; exit 1; }; done
+exit 0
+EOF
+chmod +x "$A/gradlew"; echo "class A" > "$A/app/src/main/java/A.kt"; commit_all "$A"
+reset_calls
+
+run_hook "$S/stop-gate.sh" "$A" "$STOP"
+[ $RC = 0 ] && [ -z "$OUT" ] && ! called gradlew && ok "clean tree -> skipped" || bad "clean tree should skip" "$OUT $ERR"
+
+echo "class A { val x = 1 }" > "$A/app/src/main/java/A.kt"
+run_hook "$S/format-kotlin.sh" "$A" "$(edit_json "$A/app/src/main/java/A.kt")"
+called "ktlint -F $A/app/src/main/java/A.kt" && ok "format hook runs ktlint on edited .kt" || bad "ktlint not called"
+run_hook "$S/format-kotlin.sh" "$A" "$(edit_json "$A/README.md")"
+[ "$(grep -c ktlint "$CALLS")" = 1 ] && ok "format hook ignores non-Kotlin files" || bad "ktlint called for README"
+
+reset_calls; touch "$WORK/fail-gradle-testDebugUnitTest"
+run_hook "$S/stop-gate.sh" "$A" "$STOP"
+[ $RC = 2 ] && grep -q "QUALITY GATE FAILED" <<<"$ERR" && grep -q "Unresolved reference" <<<"$ERR" \
+  && ok "failing unit tests -> exit 2 with errors on stderr" || bad "expected exit 2 (rc=$RC)" "$ERR"
+
+for i in 1 2 3; do run_hook "$S/stop-gate.sh" "$A" "$STOP_ACTIVE"; done
+[ $RC = 2 ] && ok "retries 1-3 still block" || bad "retry $i should block (rc=$RC)"
+run_hook "$S/stop-gate.sh" "$A" "$STOP_ACTIVE"
+[ $RC = 0 ] && grep -q "still failing after 3" <<<"$OUT" && called "notify-send" \
+  && ok "4th consecutive failure -> released with warning + notification" || bad "retry cap not enforced (rc=$RC)" "$OUT"
+
+reset_calls
+run_hook "$S/stop-gate.sh" "$A" "$STOP"
+[ $RC = 0 ] && grep -q "Android gates passed" <<<"$OUT" && called "gradlew testDebugUnitTest lintDebug" \
+  && ok "fixed -> passes with systemMessage" || bad "should pass now (rc=$RC)" "$OUT $ERR"
+[ ! -f "$A/.claude/.gate-state/gate-running" ] && ok "gate-running lock released" || bad "lock file left behind"
+grep -qx '\*' "$A/.claude/.gate-state/.gitignore" && ok "state dir self-gitignored" || bad "state .gitignore missing"
+
+reset_calls
+run_hook "$S/stop-gate.sh" "$A" "$STOP"
+[ $RC = 0 ] && [ -z "$OUT" ] && ! called gradlew && ok "unchanged since last pass -> skipped (hash cache)" || bad "should skip on same hash" "$OUT"
+
+printf 'ANDROID_UNIT_TASKS="testDevDebugUnitTest"\n' > "$A/.claude/gates.conf"
+echo "class A { val x = 2 }" > "$A/app/src/main/java/A.kt"
+reset_calls; run_hook "$S/stop-gate.sh" "$A" "$STOP"
+called "gradlew testDevDebugUnitTest" && ok "gates.conf overrides tasks" || bad "override ignored" "$(cat "$CALLS")"
+rm "$A/.claude/gates.conf"
+
+touch "$A/.claude/e2e-gate-on"; echo "class A { val x = 3 }" > "$A/app/src/main/java/A.kt"
+reset_calls; run_hook "$S/stop-gate.sh" "$A" "$STOP"
+[ $RC = 0 ] && grep -q "Device gate skipped" <<<"$OUT" && ok "e2e on, no device -> skipped with warning" || bad "no-device case" "$OUT $ERR"
+
+reset_calls; touch "$WORK/adb-device"; mkdir -p "$A/.maestro"
+run_hook "$S/stop-gate.sh" "$A" "$STOP"
+called "gradlew connectedDebugAndroidTest" && called "maestro --device emulator-5554 test .maestro/" && [ $RC = 0 ] \
+  && ok "e2e on + device -> instrumented + Maestro run" || bad "device path" "$OUT $ERR $(cat "$CALLS")"
+
+echo "class A { val x = 4 }" > "$A/app/src/main/java/A.kt"
+reset_calls; touch "$WORK/adb-device" "$WORK/fail-gradle-connectedDebugAndroidTest"
+run_hook "$S/stop-gate.sh" "$A" "$STOP"
+[ $RC = 2 ] && grep -q "Instrumented tests" <<<"$ERR" && grep -q "logcat" <<<"$ERR" \
+  && ok "device test failure -> exit 2 with logcat" || bad "device failure" "$ERR"
+
+touch "$A/.claude/gates-off"; reset_calls
+run_hook "$S/stop-gate.sh" "$A" "$STOP"
+[ $RC = 0 ] && ! called gradlew && ok "gates-off kill switch" || bad "kill switch ignored"
+rm -f "$A/.claude/gates-off" "$A/.claude/e2e-gate-on"
+
+P="$(new_repo not-android)"; echo x > "$P/a.kt"
+run_hook "$S/stop-gate.sh" "$P" "$STOP"
+[ $RC = 0 ] && [ -z "$OUT" ] && ok "non-Android project -> no-op" || bad "should no-op"
+
+# =================================================================================
+section "flutter"
+F="$(new_repo flutter)"; S="$PL/flutter/hooks"
+mkdir -p "$F/lib" "$F/test" "$F/integration_test"
+printf 'name: app\ndependencies:\n  flutter:\n    sdk: flutter\ndev_dependencies:\n  build_runner: any\n' > "$F/pubspec.yaml"
+echo "void main(){}" > "$F/lib/main.dart"; commit_all "$F"; reset_calls
+
+printf "import 'package:freezed_annotation/freezed_annotation.dart';\npart 'user.freezed.dart';\n@freezed\nclass User {}\n" > "$F/lib/user.dart"
+run_hook "$S/format-dart.sh" "$F" "$(edit_json "$F/lib/user.dart")"
+called "dart format $F/lib/user.dart" && [ -f "$F/.claude/.gate-state/needs-codegen" ] \
+  && ok "format hook: dart format + codegen marker for @freezed" || bad "format/marker" "$(cat "$CALLS")"
+run_hook "$S/format-dart.sh" "$F" "$(edit_json "$F/lib/user.freezed.dart")"
+[ "$(grep -c 'dart format' "$CALLS")" = 1 ] && ok "generated files are not formatted" || bad "formatted generated file"
+
+reset_calls; run_hook "$S/stop-gate.sh" "$F" "$STOP"
+called "dart run build_runner build --delete-conflicting-outputs" && called "flutter analyze" && called "flutter test" \
+  && [ $RC = 0 ] && [ ! -f "$F/.claude/.gate-state/needs-codegen" ] \
+  && ok "stop: build_runner -> analyze -> test, marker cleared" || bad "flutter stop" "$OUT $ERR $(cat "$CALLS")"
+
+echo "void main(){ }" > "$F/lib/main.dart"; reset_calls; touch "$WORK/fail-flutter"
+run_hook "$S/stop-gate.sh" "$F" "$STOP"
+[ $RC = 2 ] && grep -q "flutter analyze" <<<"$ERR" && ok "analyze failure blocks" || bad "analyze failure" "$ERR"
+
+reset_calls; touch "$F/.claude/e2e-gate-on" "$WORK/adb-device"
+run_hook "$S/stop-gate.sh" "$F" "$STOP"
+called "flutter test integration_test -d emulator-5554" && [ $RC = 0 ] \
+  && ok "e2e on + device -> integration tests on device" || bad "flutter device path" "$OUT $ERR $(cat "$CALLS")"
+rm -f "$F/.claude/e2e-gate-on"
+
+printf '\n' > "$F/.fvmrc"; mkstub fvm; echo "void main(){  }" > "$F/lib/main.dart"; reset_calls
+run_hook "$S/stop-gate.sh" "$F" "$STOP"
+called "fvm flutter analyze" && ok "FVM detected -> fvm flutter" || bad "fvm not used" "$(cat "$CALLS")"
+rm -f "$STUBS/fvm"
+
+# =================================================================================
+section "nextjs"
+N="$(new_repo nextjs)"; S="$PL/nextjs/hooks"; B="$N/node_modules/.bin"
+mkdir -p "$B" "$N/src"
+echo '{"dependencies":{"next":"15.0.0"}}' > "$N/package.json"; echo '{}' > "$N/tsconfig.json"
+echo 'export default []' > "$N/eslint.config.mjs"; printf 'node_modules\n' > "$N/.gitignore"
+for t in tsc eslint vitest prettier prisma playwright; do
+  cat > "$B/$t" <<EOF
+#!/usr/bin/env bash
+echo "$t \$*" >> "$CALLS"
+[ -f "$WORK/fail-$t" ] && { echo "src/a.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'."; exit 1; }
+exit 0
+EOF
+  chmod +x "$B/$t"
+done
+echo "export const a = 1" > "$N/src/a.ts"; echo "export const b = 1" > "$N/src/b.ts"; commit_all "$N"; reset_calls
+
+echo "export const a = 2" > "$N/src/a.ts"
+run_hook "$S/format-file.sh" "$N" "$(edit_json "$N/src/a.ts")"
+called "prettier --write" && called "eslint --fix" && ok "format hook: prettier + eslint --fix" || bad "next format" "$(cat "$CALLS")"
+
+reset_calls; run_hook "$S/stop-gate.sh" "$N" "$STOP"
+called "tsc --noEmit" && called "eslint --no-warn-ignored src/a.ts" && called "vitest related --run --passWithNoTests src/a.ts" \
+  && ! grep -q "src/b.ts" "$CALLS" && [ $RC = 0 ] \
+  && ok "stop: tsc + eslint/vitest on CHANGED files only" || bad "next stop" "$OUT $ERR $(cat "$CALLS")"
+
+echo "export const a = 3" > "$N/src/a.ts"; reset_calls; touch "$WORK/fail-tsc"
+run_hook "$S/stop-gate.sh" "$N" "$STOP"
+[ $RC = 2 ] && grep -q "error TS2322" <<<"$ERR" && ok "type error blocks with TS error text" || bad "tsc failure" "$ERR"
+
+reset_calls; mkdir -p "$N/prisma"; echo "model U { id Int @id }" > "$N/prisma/schema.prisma"
+run_hook "$S/format-file.sh" "$N" "$(edit_json "$N/prisma/schema.prisma")"
+run_hook "$S/stop-gate.sh" "$N" "$STOP"
+called "prisma generate" && ok "schema.prisma edit -> prisma generate" || bad "prisma codegen" "$(cat "$CALLS")"
+
+echo "export default { projects: [{ name: 'chromium' }] }" > "$N/playwright.config.ts"
+touch "$N/.claude/e2e-gate-on"; echo "export const a = 4" > "$N/src/a.ts"; reset_calls
+run_hook "$S/stop-gate.sh" "$N" "$STOP"
+called "playwright test --reporter=line --project=chromium" && [ $RC = 0 ] \
+  && ok "e2e on -> playwright chromium" || bad "playwright" "$OUT $ERR $(cat "$CALLS")"
+rm -f "$N/.claude/e2e-gate-on"
+
+# =================================================================================
+section "backend"
+K="$(new_repo backend)"; S="$PL/backend/hooks"
+printf 'module x\n\ngo 1.22\n' > "$K/go.mod"
+cat > "$K/Makefile" <<'EOF'
+typecheck:
+	@true
+lint:
+	@true
+test-unit:
+	@true
+migration-check:
+	@true
+test-integration:
+	@true
+EOF
+echo "package main" > "$K/main.go"; commit_all "$K"; reset_calls
+
+echo "package main // x" > "$K/main.go"
+run_hook "$S/format-file.sh" "$K" "$(edit_json "$K/main.go")"
+called "goimports -w $K/main.go" && ok "format hook: goimports for .go" || bad "go format" "$(cat "$CALLS")"
+
+reset_calls; run_hook "$S/stop-gate.sh" "$K" "$STOP"
+called "make typecheck" && called "make lint" && called "make test-unit" && called "make migration-check" && [ $RC = 0 ] \
+  && ok "stop: Makefile targets typecheck/lint/test-unit + migration-check" || bad "backend make path" "$OUT $ERR $(cat "$CALLS")"
+
+echo "package main // y" > "$K/main.go"; reset_calls; touch "$WORK/fail-make"
+run_hook "$S/stop-gate.sh" "$K" "$STOP"
+[ $RC = 2 ] && grep -q "make typecheck" <<<"$ERR" && ok "failing make target blocks" || bad "make failure" "$ERR"
+
+reset_calls; touch "$K/.claude/e2e-gate-on"
+run_hook "$S/stop-gate.sh" "$K" "$STOP"
+called "docker info" && called "make test-integration" && [ $RC = 0 ] \
+  && ok "e2e on -> docker check + make test-integration" || bad "integration" "$OUT $ERR $(cat "$CALLS")"
+
+echo "package main // z" > "$K/main.go"; reset_calls; touch "$WORK/fail-docker"
+run_hook "$S/stop-gate.sh" "$K" "$STOP"
+[ $RC = 0 ] && grep -q "Docker is not running" <<<"$OUT" && ok "docker down -> integration skipped with warning" || bad "docker down" "$OUT"
+rm -f "$K/.claude/e2e-gate-on"
+
+printf 'BACKEND_UNIT_CMD="echo custom-unit-cmd >> %s"\n' "$CALLS" > "$K/.claude/gates.conf"
+echo "package main // w" > "$K/main.go"; reset_calls
+run_hook "$S/stop-gate.sh" "$K" "$STOP"
+called "custom-unit-cmd" && ! called "make test-unit" && ok "BACKEND_UNIT_CMD overrides Makefile" || bad "override" "$(cat "$CALLS")"
+rm "$K/.claude/gates.conf"
+
+G="$(new_repo backend-go-auto)"; printf 'module y\n\ngo 1.22\n' > "$G/go.mod"; echo "package y" > "$G/y.go"; commit_all "$G"
+mkstub go; echo "package y // c" > "$G/y.go"; reset_calls
+run_hook "$S/stop-gate.sh" "$G" "$STOP"
+called "go vet ./..." && called "go test -short ./..." && ok "no Makefile -> auto-detected Go: vet + test -short" || bad "go autodetect" "$(cat "$CALLS")"
+
+# =================================================================================
+section "core notifications"
+C="$WORK/core"; mkdir -p "$C/.claude/.gate-state"; S="$PL/core/hooks"
+reset_calls
+OUT="$(cd "$C" && printf '%s' '{"message":"Claude needs your permission to use Bash"}' | CLAUDE_PROJECT_DIR="$C" bash "$S/notify.sh" notification)"
+called "notify-send -a Claude Code -u critical" && grep -q "needs your permission" "$CALLS" \
+  && ok "Notification -> desktop notification with message" || bad "notification" "$(cat "$CALLS")"
+reset_calls; touch "$C/.claude/.gate-state/gate-running"
+(cd "$C" && printf '%s' "$STOP" | CLAUDE_PROJECT_DIR="$C" bash "$S/notify.sh" stop)
+! called notify-send && ok "Stop while a gate runs -> silent (gate notifies itself)" || bad "should be silent"
+rm -f "$C/.claude/.gate-state/gate-running"; reset_calls
+(cd "$C" && printf '%s' "$STOP" | CLAUDE_PROJECT_DIR="$C" bash "$S/notify.sh" stop)
+called "notify-send" && grep -q "Finished" "$CALLS" && ok "Stop with no gate -> 'Finished'" || bad "stop notify"
+reset_calls; echo "GATE_NOTIFY=0" > "$C/.claude/gates.conf"
+(cd "$C" && printf '%s' "$STOP" | CLAUDE_PROJECT_DIR="$C" bash "$S/notify.sh" stop)
+! called notify-send && ok "GATE_NOTIFY=0 disables notifications" || bad "notify not disabled"
+
+# =================================================================================
+printf '\n\033[1mResult: %d passed, %d failed\033[0m\n' "$PASS" "$FAIL"
+[ "$FAIL" = 0 ]

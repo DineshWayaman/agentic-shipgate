@@ -1,0 +1,20 @@
+{
+  "description": "Flutter quality gates: dart format on edit; build_runner + analyze + tests (and optional integration/Maestro on device) before Claude finishes.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/format-dart.sh\"", "timeout": 60 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/stop-gate.sh\"", "timeout": 2400 }
+        ]
+      }
+    ]
+  }
+}

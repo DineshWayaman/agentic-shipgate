@@ -1,0 +1,41 @@
+# .claude/gates.conf: per-project overrides for the agentic-shipgate quality gates.
+# This file is sourced by bash; only set what differs from the defaults.
+# Commit it so the whole team gets the same gates.
+
+# ---- all stacks -----------------------------------------------------------
+# GATE_MAX_RETRIES=3          # forced "keep fixing" rounds before Claude may stop
+# GATE_MAX_LINES=60           # failure lines fed back to Claude
+# GATE_NOTIFY=1               # desktop notifications (0 = off)
+
+# ---- android ---------------------------------------------------------------
+# ANDROID_FORMAT_ON_EDIT=1
+# ANDROID_UNIT_TASKS="testDebugUnitTest lintDebug"
+# ANDROID_CONNECTED_TASK="connectedDebugAndroidTest"
+# ANDROID_MANAGED_DEVICE_TASK="pixel6api34DebugAndroidTest"
+# ANDROID_INSTALL_TASK="installDebug"
+# ANDROID_MAESTRO=1
+
+# ---- flutter ---------------------------------------------------------------
+# FLUTTER_FORMAT_ON_EDIT=1
+# FLUTTER_CMD="flutter"       # auto: "fvm flutter" when .fvmrc exists
+# FLUTTER_ANALYZE_ARGS="--no-fatal-infos"
+# FLUTTER_TEST_ARGS=""
+# FLUTTER_DEVICE_TEST_CMD=""  # default: scripts/device_test.sh, else flutter test integration_test
+# FLUTTER_AUTO_EMULATOR=1
+# FLUTTER_AVD=""
+# FLUTTER_MAESTRO=1
+# FLUTTER_MAESTRO_PREP_CMD="" # default: flutter build apk --debug && adb install
+
+# ---- nextjs ----------------------------------------------------------------
+# NEXT_FORMAT_ON_EDIT=1
+# NEXT_APP_DIR="."            # monorepo: e.g. "apps/web"
+# NEXT_UNIT_CMD=""            # replaces tsc + eslint + related tests, e.g. "pnpm check"
+# NEXT_CODEGEN_CMD=""         # default: prisma generate
+# NEXT_E2E_CMD=""             # default: playwright test --project=chromium
+
+# ---- backend ---------------------------------------------------------------
+# BACKEND_FORMAT_ON_EDIT=1
+# BACKEND_UNIT_CMD=""         # default: make typecheck/lint/test-unit, else auto-detect
+# BACKEND_CODEGEN_CMD=""      # default: make generate / prisma / sqlc / buf
+# BACKEND_MIGRATION_CHECK_CMD=""   # default: make migration-check
+# BACKEND_INTEGRATION_CMD=""  # default: make test-integration && make test-contract

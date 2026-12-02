@@ -1,0 +1,19 @@
+{
+  "description": "Desktop notifications when Claude needs input or finishes a task.",
+  "hooks": {
+    "Notification": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/notify.sh\" notification", "timeout": 10 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/notify.sh\" stop", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}
